@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { listProjects, type ProjectSummary } from '../persistence/db';
 import { Icon, Logo } from './Icon';
-import { Segmented, TextInput } from './controls';
+import { FilePickButton, Segmented, TextInput } from './controls';
 import { duplicateProjectById, exportProjectById, importProjectFile, newProject, openProject, removeProject, renameProjectById } from './actions';
 
 function relTime(iso: string): string {
@@ -102,7 +102,6 @@ export function ProjectsPage() {
   const [rows, setRows] = useState<ProjectSummary[]>([]);
   const [sort, setSort] = useState<'recent' | 'name'>('recent');
   const [dragOver, setDragOver] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const refresh = () => void listProjects().then(setRows);
   useEffect(refresh, []);
   const sorted = sort === 'name' ? [...rows].sort((a, b) => a.name.localeCompare(b.name)) : rows;
@@ -135,23 +134,12 @@ export function ProjectsPage() {
           </div>
         </div>
         <span className="grow" />
-        <button className="btn big" onClick={() => fileRef.current?.click()}>
+        <FilePickButton className="btn big" onFile={(f) => void importProjectFile(f)} testId="import-input">
           <Icon name="import" /> <span className="hide-phone">Import file</span>
-        </button>
+        </FilePickButton>
         <button className="btn big primary" onClick={() => void newProject()} data-testid="new-project">
           <Icon name="plus" stroke={2} /> New project
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          data-testid="import-input"
-          onChange={(e) => {
-            onFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
       </header>
 
       <div className="info-banner">
@@ -192,13 +180,13 @@ export function ProjectsPage() {
         </div>
       </section>
 
-      <button className={`drop-zone ${dragOver ? 'over' : ''}`} onClick={() => fileRef.current?.click()}>
+      <FilePickButton className={`drop-zone ${dragOver ? 'over' : ''}`} onFile={(f) => void importProjectFile(f)}>
         <Icon name="drop" size={28} stroke={1.6} />
         <span className="col">
-          <span className="strong ink">Drop a .woodler.json file to import it</span>
+          <span className="strong ink">Drop a .woodler.json file here, or tap to choose one</span>
           <span className="small">Opens as a new project. Its components come with it.</span>
         </span>
-      </button>
+      </FilePickButton>
     </div>
   );
 }

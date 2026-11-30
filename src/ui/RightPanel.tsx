@@ -31,7 +31,9 @@ import { enterComponent } from '../viewport/interaction';
 import { candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
 import { suggestedJointType } from '../model/joints';
 
-const nudge = (units: Units) => (units === 'in' ? 25.4 / 8 : 1);
+/** ± step: 1 mm or ⅛″; with Shift 10 mm or 1″ (a whole inch reads better than 1¼″). */
+const nudge = (units: Units, multiplier = 1) =>
+  units === 'in' ? (multiplier > 1 ? 25.4 : 25.4 / 8) : multiplier;
 
 function pathName(project: Project, asmId: string, path: string[]) {
   const names: string[] = [];
@@ -95,10 +97,10 @@ function DimRow({ label, value, units, onChange, testId }: { label: string; valu
         {label}
       </label>
       <LengthInput id={id} value={value} units={units} min={1} onCommit={onChange} testId={testId} />
-      <HoldButton label={`Decrease ${label}`} onStep={() => onChange(Math.max(1, value - nudge(units)))}>
+      <HoldButton label={`Decrease ${label}`} onStep={(m) => onChange(Math.max(1, value - nudge(units, m)))}>
         −
       </HoldButton>
-      <HoldButton label={`Increase ${label}`} onStep={() => onChange(value + nudge(units))}>
+      <HoldButton label={`Increase ${label}`} onStep={(m) => onChange(value + nudge(units, m))}>
         +
       </HoldButton>
     </>
@@ -175,7 +177,7 @@ function SingleInspector({ id }: { id: string }) {
               <DimRow label="Thickness" value={def.thickness} units={units} onChange={(v) => commit(updatePartDef(p(), def.id, { thickness: v }))} testId="prop-thickness" />
             </div>
             <p className="hint">
-              Type a value, fraction or unit: <code>35 1/2</code> <code>900mm</code> <code>36-3/4</code>
+              Type <code>35 1/2</code>, <code>900mm</code> or <code>36-3/4</code> · ± steps {units === 'in' ? '⅛″' : '1 mm'}, Shift {units === 'in' ? '1″' : '10 mm'}
             </p>
             <div className="two-col">
               <label className="field">

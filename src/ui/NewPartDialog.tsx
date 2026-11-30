@@ -71,7 +71,8 @@ export function NewPartDialog() {
     );
     close();
   };
-  const step = units === 'in' ? 25.4 / 8 : 1;
+  // 1 mm or ⅛″; Shift: 10 mm or 1″
+  const stepFor = (m: number) => (units === 'in' ? (m > 1 ? 25.4 : 25.4 / 8) : m);
   const stockName = preset ? (preset.partType === 'board' ? preset.label : preset.label.split(' (')[0]) : 'custom';
   const summary = `${d.qty} × ${d.name || 'part'} · ${look.label} ${stockName} · ${prettyLength(d.length, units, { suffix: false })} × ${prettyLength(d.width, units, { suffix: false })} × ${prettyLength(d.thickness, units)}`;
 
@@ -125,14 +126,16 @@ export function NewPartDialog() {
                 <label htmlFor="np-len">Length · cut to</label>
                 <div className="big-len">
                   <LengthInput id="np-len" big value={d.length} units={units} min={1} onCommit={(v) => setD({ ...d, length: v })} testId="np-length" />
-                  <HoldButton label="Shorter" onStep={() => setD((x) => ({ ...x, length: Math.max(1, x.length - step) }))}>
+                  <HoldButton label="Shorter" onStep={(m) => setD((x) => ({ ...x, length: Math.max(1, x.length - stepFor(m)) }))}>
                     −
                   </HoldButton>
-                  <HoldButton label="Longer" onStep={() => setD((x) => ({ ...x, length: x.length + step }))}>
+                  <HoldButton label="Longer" onStep={(m) => setD((x) => ({ ...x, length: x.length + stepFor(m) }))}>
                     +
                   </HoldButton>
                 </div>
-                <small className="hint">Steps by {units === 'in' ? '⅛″' : '1 mm'} · hold to repeat</small>
+                <small className="hint">
+                  Steps by {units === 'in' ? '⅛″' : '1 mm'} · Shift for {units === 'in' ? '1″' : '10 mm'} · hold to repeat
+                </small>
               </div>
               <div className="two-col">
                 <label className="field">

@@ -75,9 +75,22 @@ export function LengthInput({
   );
 }
 
-/** − / + button that repeats while held (tablet-friendly nudging). */
-export function HoldButton({ onStep, label, children }: { onStep: () => void; label: string; children: ReactNode }) {
+/** Shift-click / Shift-hold multiplies the step by this. */
+export const SHIFT_MULTIPLIER = 10;
+
+const HOLD_DELAY_MS = 400;
+
+/**
+ * − / + button. A click (mouse, touch, pen or keyboard) steps once; holding
+ * repeats after a short delay, speeding up; Shift multiplies the step by 10.
+ *
+ * Stepping on `click` rather than `pointerdown` is deliberate: click is the one
+ * event every input type delivers reliably, and letting the button take focus
+ * commits anything half-typed in a neighbouring field before the step applies.
+ */
+export function HoldButton({ onStep, label, children }: { onStep: (multiplier: number) => void; label: string; children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const repeated = useRef(false);
   const stepRef = useRef(onStep);
   useEffect(() => {
     stepRef.current = onStep;
@@ -92,21 +105,33 @@ export function HoldButton({ onStep, label, children }: { onStep: () => void; la
       type="button"
       className="step-btn"
       aria-label={label}
+      title={`${label} (Shift ×${SHIFT_MULTIPLIER}, hold to repeat)`}
       onPointerDown={(e) => {
-        e.preventDefault();
-        stepRef.current();
+        if (e.button !== 0) return;
+        repeated.current = false;
+        const mult = e.shiftKey ? SHIFT_MULTIPLIER : 1;
+        stop();
         const repeat = (delay: number) => {
           timer.current = setTimeout(() => {
-            stepRef.current();
+            repeated.current = true;
+            stepRef.current(mult);
             repeat(Math.max(40, delay * 0.8));
           }, delay);
         };
-        repeat(380);
+        repeat(HOLD_DELAY_MS);
       }}
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && stepRef.current()}
+      onClick={(e) => {
+        stop();
+        // a hold already stepped; the click that ends it must not add one more
+        if (repeated.current) {
+          repeated.current = false;
+          return;
+        }
+        stepRef.current(e.shiftKey ? SHIFT_MULTIPLIER : 1);
+      }}
     >
       {children}
     </button>
@@ -137,7 +162,7 @@ export function Stepper({
   const decimals = step < 1 ? 2 : 0;
   return (
     <div className="stepper">
-      <HoldButton label={`Decrease ${label}`} onStep={() => set(latest.current - step)}>
+      <HoldButton label={`Decrease ${label}`} onStep={(m) => set(latest.current - step * m)}>
         −
       </HoldButton>
       <input
@@ -153,7 +178,7 @@ export function Stepper({
           if (Number.isFinite(n) && e.target.value !== '') set(n);
         }}
       />
-      <HoldButton label={`Increase ${label}`} onStep={() => set(latest.current + step)}>
+      <HoldButton label={`Increase ${label}`} onStep={(m) => set(latest.current + step * m)}>
         +
       </HoldButton>
     </div>
@@ -260,5 +285,42 @@ export function Swatch({ top, side, front, size = 22 }: { top: string; side: str
       <span style={{ background: side }} />
       <span style={{ background: front }} />
     </span>
+  );
+}
+
+/**
+ * Opens the system file picker. A <label> wrapping a visually-hidden file input
+ * is used instead of `hiddenInput.click()`: some browsers (Safari / iPadOS, some
+ * embedded webviews) won't open a picker for a `display:none` input triggered
+ * from script, but always do for a direct tap on its label.
+ */
+export function FilePickButton({
+  onFile,
+  accept = '.json,application/json',
+  className,
+  children,
+  testId,
+}: {
+  onFile: (file: File) => void;
+  accept?: string;
+  className?: string;
+  children: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <label className={`file-pick ${className ?? ''}`}>
+      <input
+        type="file"
+        accept={accept}
+        className="file-pick-input"
+        data-testid={testId}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFile(f);
+          e.target.value = ''; // allow picking the same file again
+        }}
+      />
+      {children}
+    </label>
   );
 }

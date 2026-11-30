@@ -104,6 +104,26 @@ code {
   color: var(--ink);
   font-size: 12px;
 }
+.file-pick {
+  position: relative;
+  cursor: pointer;
+}
+/* visually hidden but still a real, focusable input (not display:none) */
+.file-pick-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.file-pick:focus-within {
+  outline: 3px solid var(--assist);
+  outline-offset: 2px;
+}
+.file-pick:hover {
+  background: #f7f4ef;
+}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -292,6 +312,10 @@ code {
   border-radius: var(--r-sm);
   background: var(--chip);
   font-size: 18px;
+}
+.step-btn {
+  /* no pan / zoom gestures on the button, so a held finger keeps repeating */
+  touch-action: none;
 }
 .step-btn:active {
   background: #e0d9cd;

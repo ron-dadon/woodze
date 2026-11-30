@@ -170,3 +170,34 @@ Tests: replaced the old countersink test with three — board end-to-end, the
 reported sheet edge-to-edge case, and a normal top-on-apron screw joint (still
 allowed, head on the top face). 36 tests green. Checked in the browser on the
 example stools: Pocket screws / Dowels (suggested) / Butt + glue only.
+
+---
+
+## Session 3 — 2026-11-30 (19:57 IST): stepper buttons + Import
+
+**Report 1**: clicking − / + next to a length didn't change it; holding did. Also
+asked: Shift-click should step ×10.
+* Couldn't reproduce with a mouse, but the button was fragile: it stepped on
+  `pointerdown` and called `preventDefault()`. Pointer-down handling differs
+  across touch, trackpads and Safari, and because the button never took focus, a
+  length field the user had just typed in stayed focused and kept showing its
+  old text.
+* Fix (`HoldButton` in `src/ui/controls.tsx`): a **click** does one step (works for
+  mouse, touch, pen, keyboard). Holding starts repeating after 400 ms and speeds
+  up; the click that ends a hold is ignored so it doesn't add an extra step. The
+  button takes focus normally, so any half-typed value commits first.
+  `touch-action: none` on the button keeps a held finger repeating.
+* **Shift ×10**: 10 mm instead of 1 mm; in inches 1″ instead of ⅛″ (a whole inch
+  reads better than 1¼″). Same for the quantity / count steppers. Hints updated.
+* Verified: click 900 → 901, Shift-click → 911, hold repeats, release click not
+  double counted.
+
+**Report 2**: clicking Import did nothing.
+* The button called `.click()` on a `hidden` (display:none) file input. Some
+  browsers (Safari / iPadOS, some embedded webviews) refuse to open a file
+  picker that way.
+* Fix: new `FilePickButton` — a `<label>` wrapping a visually hidden (not
+  display:none) file input, so the user's own tap opens the picker natively.
+  Used for "Import file" and the drop zone (which now also says "or tap to
+  choose one").
+* Verified: the label click reaches the input, and importing a file loads it.
