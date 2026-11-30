@@ -16,6 +16,7 @@ const PATHS: Record<string, string> = {
   cutlist: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   magnet: 'M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4',
+  lift: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',

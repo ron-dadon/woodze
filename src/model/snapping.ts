@@ -128,3 +128,58 @@ export function snapDelta(
   }
   return { delta, guides };
 }
+
+const PENETRATION_EPS = 0.5;
+
+export function penetrates(a: Box3, b: Box3, shift: Vec3) {
+  return [0, 1, 2].every((j) => Math.min(a.max[j] + shift[j], b.max[j]) - Math.max(a.min[j] + shift[j], b.min[j]) > PENETRATION_EPS);
+}
+
+/**
+ * Parts are solid while dragging: if the moved boxes would sink into another
+ * part, push them back out along a free axis so they rest face to face against
+ * it. The push goes back toward the side the piece came from (where it started)
+ * when there is one, otherwise the shortest way out. `start` are the moving
+ * boxes before the drag. `passThrough` (indices into `others`) are parts the
+ * piece is allowed to overlap - the caller passes the ones it overlapped when
+ * the drag began (half laps, a freshly rotated rail) until it is pulled clear.
+ */
+export function pushOut(
+  start: Box3[],
+  others: Box3[],
+  free: [boolean, boolean, boolean],
+  delta: Vec3,
+  passThrough: ReadonlySet<number> = new Set(),
+): Vec3 {
+  const d: Vec3 = [...delta];
+  const solids = others.filter((_, i) => !passThrough.has(i));
+  for (let pass = 0; pass < 6; pass++) {
+    let best: { axis: number; push: number; preferred: boolean } | null = null;
+    for (const m of start) {
+      for (const o of solids) {
+        if (!penetrates(m, o, d)) continue;
+        for (const a of [0, 1, 2]) {
+          if (!free[a]) continue;
+          const up = o.max[a] - (m.min[a] + d[a]); // push toward +a
+          const down = o.min[a] - (m.max[a] + d[a]); // push toward -a
+          const cameFromAbove = m.min[a] >= o.max[a] - PENETRATION_EPS;
+          const cameFromBelow = m.max[a] <= o.min[a] + PENETRATION_EPS;
+          const opts: { push: number; preferred: boolean }[] = [
+            { push: up, preferred: cameFromAbove },
+            { push: down, preferred: cameFromBelow },
+          ];
+          for (const c of opts) {
+            const better =
+              !best ||
+              (c.preferred && !best.preferred) ||
+              (c.preferred === best.preferred && Math.abs(c.push) < Math.abs(best.push));
+            if (better) best = { axis: a, ...c };
+          }
+        }
+      }
+    }
+    if (!best) break;
+    d[best.axis] += best.push;
+  }
+  return d;
+}

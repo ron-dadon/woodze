@@ -7,7 +7,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, getContextAssemblyId } from '../store/useStore';
 import { leafAABB, leavesOfInstance, getAssembly, resolveContext, unionBoxes } from '../model/geometry';
 import { setTransforms } from '../model/project';
-import { snapDelta } from '../model/snapping';
+import { penetrates, pushOut, snapDelta } from '../model/snapping';
 import type { Box3, Vec3 } from '../model/types';
 
 interface Env {
@@ -59,20 +59,34 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const ctxInv = ctx.matrix.clone().invert();
   const ctxRotInv = new Matrix3().setFromMatrix4(ctxInv);
 
-  // drag plane through the grab point, normal = grabbed face normal (world)
+  // Drag plane through the grab point. By default parts slide flat on the
+  // floor plane (the context's X/Z) whatever face was grabbed: a 2x2 shows
+  // mostly side faces, and lifting a part by grabbing its side was surprising.
+  // Lift mode (toolbar toggle, or Alt / Option held) moves straight up / down
+  // instead, on a vertical plane facing the camera.
   const grab = e.point.clone();
-  const n = (e.face?.normal ?? new Vector3(0, 1, 0)).clone().transformDirection(e.object.matrixWorld).normalize();
+  const ctxRot = new Matrix3().setFromMatrix4(ctx.matrix);
+  const ctxUp = new Vector3(0, 1, 0).applyMatrix3(ctxRot).normalize();
+  const lifting = store.lift || e.altKey;
+  let n: Vector3;
+  if (lifting) {
+    const view = grab.clone().sub(camera.position);
+    n = view.sub(ctxUp.clone().multiplyScalar(view.dot(ctxUp)));
+    if (n.lengthSq() < 1e-9) n = new Vector3(0, 0, 1).applyMatrix3(ctxRot);
+    n.normalize();
+  } else n = ctxUp.clone();
   const plane = new Plane().setFromNormalAndCoplanarPoint(n, grab);
-  const nCtx = n.clone().applyMatrix3(ctxRotInv).normalize();
-  const nAbs = [Math.abs(nCtx.x), Math.abs(nCtx.y), Math.abs(nCtx.z)];
-  const lockAxis = nAbs.indexOf(Math.max(...nAbs));
-  const free: [boolean, boolean, boolean] = [lockAxis !== 0, lockAxis !== 1, lockAxis !== 2];
-
+  const free: [boolean, boolean, boolean] = lifting ? [false, true, false] : [true, false, true];
   const idSet = new Set(ids);
   const movingStart: Box3[] = ids.flatMap((id) => leavesOfInstance(project, asmId, id).map(leafAABB));
   const others: Box3[] = getAssembly(project, asmId)
     .children.filter((c) => !idSet.has(c.id))
     .flatMap((c) => leavesOfInstance(project, asmId, c.id).map(leafAABB));
+
+  // parts the piece already overlaps (a half lap, a rail just rotated across a
+  // board) may be overlapped until the drag pulls it clear; then they are solid
+  const zero: Vec3 = [0, 0, 0];
+  const passThrough = new Set(others.flatMap((o, i) => (movingStart.some((m) => penetrates(m, o, zero)) ? [i] : [])));
 
   const startX = e.nativeEvent.clientX;
   const startY = e.nativeEvent.clientY;
@@ -103,8 +117,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     const dWorld = hit.clone().sub(grab);
     if (dWorld.length() > 50000) return; // grazing angle
     const d = dWorld.applyMatrix3(ctxRotInv);
-    const delta: Vec3 = [d.x, d.y, d.z];
-    delta[lockAxis] = 0;
+    const delta: Vec3 = [free[0] ? d.x : 0, free[1] ? d.y : 0, free[2] ? d.z : 0];
     const st = useStore.getState();
     const moved = movingStart.map((b) => ({
       min: [b.min[0] + delta[0], b.min[1] + delta[1], b.min[2] + delta[2]] as Vec3,
@@ -116,15 +129,25 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
       grid: st.snapping ? 5 : 1,
       enabled: st.snapping,
     });
-    lastDelta = [delta[0] + snap.delta[0], delta[1] + snap.delta[1], delta[2] + snap.delta[2]];
+    const snapped: Vec3 = [delta[0] + snap.delta[0], delta[1] + snap.delta[1], delta[2] + snap.delta[2]];
+    for (const i of passThrough) if (!movingStart.some((m) => penetrates(m, others[i], delta))) passThrough.delete(i);
+    lastDelta = st.snapping ? pushOut(movingStart, others, free, snapped, passThrough) : snapped;
+    const pushed: Vec3 = [lastDelta[0] - delta[0], lastDelta[1] - delta[1], lastDelta[2] - delta[2]];
     const movingBox = unionBoxes(moved)!;
+    // axes changed by the push-out now rest face to face: show that instead
+    const guides = snap.guides.filter((g) => Math.abs(lastDelta[g.axis] - snapped[g.axis]) < 1e-6);
+    for (const a of [0, 1, 2] as const) {
+      const push = lastDelta[a] - snapped[a];
+      if (Math.abs(push) < 1e-6) continue;
+      guides.push({ axis: a, kind: 'face', value: push > 0 ? movingBox.min[a] + pushed[a] : movingBox.max[a] + pushed[a] });
+    }
     st.setDrag({
       ids,
       delta: lastDelta,
-      guides: snap.guides,
+      guides,
       movingBox: {
-        min: [movingBox.min[0] + snap.delta[0], movingBox.min[1] + snap.delta[1], movingBox.min[2] + snap.delta[2]],
-        max: [movingBox.max[0] + snap.delta[0], movingBox.max[1] + snap.delta[1], movingBox.max[2] + snap.delta[2]],
+        min: [movingBox.min[0] + pushed[0], movingBox.min[1] + pushed[1], movingBox.min[2] + pushed[2]],
+        max: [movingBox.max[0] + pushed[0], movingBox.max[1] + pushed[1], movingBox.max[2] + pushed[2]],
       },
     });
   };

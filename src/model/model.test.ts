@@ -17,7 +17,7 @@ import {
   type NewPartSpec,
 } from './project';
 import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap, suggestedJointType } from './joints';
-import { snapDelta } from './snapping';
+import { pushOut, snapDelta } from './snapping';
 import { computeCutList } from './cutlist';
 import { parseProjectFile, serializeProject } from './fileFormat';
 import type { Project, Vec3 } from './types';
@@ -504,5 +504,25 @@ describe('snapping a rectangular frame (2x2 rails between two long boards)', () 
     // 30 mm off in x with a huge screen threshold: no snap in x (cap = 40% of 38 mm)
     const r = snapAt(30, 0, 200);
     expect(r.guides.find((g) => g.axis === 0)).toBeUndefined();
+  });
+});
+
+describe('dragged parts are solid (pushOut)', () => {
+  const box = (x0: number, z0: number, x1: number, z1: number) => ({ min: [x0, 0, z0], max: [x1, 38, z1] }) as never;
+  const long = box(-450, 0, 450, 38);
+
+  it('a board dropped onto another comes to rest against the side it came from', () => {
+    const start = [box(-200, 281, 200, 319)];
+    // dragged to overlap the long board almost fully in z
+    expect(pushOut(start, [long], [true, false, true], [-155, 0, -276])).toEqual([-155, 0, -243]); // z 38..76
+  });
+
+  it('lets the piece overlap parts passed as pass-through (e.g. a half lap)', () => {
+    const start = [box(-20, -10, 18, 28)];
+    expect(pushOut(start, [long], [true, false, true], [30, 0, 0], new Set([0]))).toEqual([30, 0, 0]);
+  });
+
+  it('does nothing when there is no collision', () => {
+    expect(pushOut([box(-200, 100, 200, 138)], [long], [true, false, true], [10, 0, -20])).toEqual([10, 0, -20]);
   });
 });

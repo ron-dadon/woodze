@@ -9,9 +9,10 @@ files. Tablet & touch friendly.
 * **Add parts** — dimensional lumber (2x2, 2x4, 4x4…, real dressed sizes),
   1x boards, plywood / MDF panels, or custom sizes. Units: mm or inches
   (inputs accept `3 1/2"`, `89mm`, `8.9cm`, `2'`).
-* **Move with snapping** — drag a piece by a face: grab the top to slide on the
-  floor, grab a side to move along that side. It snaps face-to-face, to flush
-  edges, to centres and to the floor.
+* **Move with snapping** — drag a piece and it slides flat on the floor; turn
+  on Lift (↕ in the view toolbar) or hold Alt / Option to move it up / down.
+  Parts are solid: drag one against another and it stops face to face. It
+  snaps face-to-face, to flush edges, to centres and to the floor.
 * **Join** — select two touching pieces → Join. Only joints that make sense for
   the contact are offered: screws, nails, pocket screws, dowels, butt + glue,
   dado, groove, rabbet, mortise & tenon, half lap. Each has editable parameters

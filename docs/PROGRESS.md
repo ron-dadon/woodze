@@ -233,3 +233,28 @@ rails), the short rail would not snap into the corner on the long board.
 * **Verified in the browser** (top view, real drags, deliberately a few px
   off): both rails landed exactly at x −450..−412 / 412..450, z 38..438,
   flush with front and back; panel shows "Touching 2 parts".
+
+## Session 5 — 2026-11-30 (late evening, IST) — dragging stays on the floor
+
+**Report**: "no way a human can do that" — dragging a board moved it in all
+three axes; it didn't stay flat on the surface.
+
+* **Cause**: the drag plane followed the grabbed face (a design decision from
+  Session 1). On a 2x2 most of what you see is side faces, so most grabs
+  dragged on a vertical plane and lifted the part.
+* **Fix 1 — floor drag** (`src/viewport/interaction.ts`): the drag plane is
+  always horizontal through the grab point; only X/Z move.
+* **Fix 2 — Lift mode**: new ↕ toggle in the view toolbar (`lift` in the
+  store) or Alt / Option held: drag moves only up / down, on a vertical plane
+  facing the camera. Hint text updated.
+* **Fix 3 — solid parts** (`pushOut` in `src/model/snapping.ts`): browser
+  testing showed a board dragged onto another sank into it (snap aligned an
+  edge inside it). Now a dragged part is pushed back out to rest face to face,
+  toward the side it came from. Overlaps present at drag start (half laps, a
+  rail just rotated across a board) are allowed until the drag pulls clear.
+* **Tests**: 3 new `pushOut` tests (46 total pass).
+* **Verified in the browser, 3D view, real drags**: grabbing a board by its side
+  keeps y = 0..38; dropping it on the long board stops it flush against it;
+  rotating the short rail then two drags (a rough one, then a ~16 px nudge)
+  put it exactly in the corner (x −450..−412, z 38..438); Lift moves only y
+  (0 → 100) and undo restores it.

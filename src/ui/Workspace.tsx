@@ -240,6 +240,7 @@ function ViewGroup() {
   const view = useStore((s) => s.view);
   const snapping = useStore((s) => s.snapping);
   const xray = useStore((s) => s.xray);
+  const lift = useStore((s) => s.lift);
   const s = useStore.getState;
   const views: [ViewDir, string][] = [
     ['3d', '3D'],
@@ -266,6 +267,16 @@ function ViewGroup() {
       </button>
       <button aria-label="Snapping" title="Snapping" aria-pressed={snapping} className={snapping ? 'on-soft' : ''} onClick={() => s().set({ snapping: !snapping })} data-testid="snap">
         <Icon name="magnet" />
+      </button>
+      <button
+        aria-label="Lift: drag parts up and down"
+        title="Lift: drags move parts up / down instead of along the floor (or hold Alt / Option while dragging)"
+        aria-pressed={lift}
+        className={lift ? 'on' : ''}
+        onClick={() => s().set({ lift: !lift })}
+        data-testid="lift"
+      >
+        <Icon name="lift" />
       </button>
       <button aria-label="X-ray" title="X-ray: see fasteners and hidden cuts" aria-pressed={xray} className={xray ? 'on-soft' : ''} onClick={() => s().set({ xray: !xray })} data-testid="xray">
         <Icon name="eye" />
@@ -490,7 +501,7 @@ export function ViewportOverlays() {
       {!join && !make && !hasSelection && (
         <div className="ov-hint hide-narrow">
           <span>Drag a part to move it · drag empty space to orbit · two fingers to pan and zoom</span>
-          <span>Grab a top face to slide on the floor, a side face to lift · double-tap a component to edit it</span>
+          <span>Parts slide flat on the floor · turn on Lift (or hold Alt) to move up / down · double-tap a component to edit it</span>
         </div>
       )}
       <div className="ov-bottom">{join ? <ContactStrip /> : !make && <SelectionToolbar />}</div>

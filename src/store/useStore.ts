@@ -53,6 +53,8 @@ interface State {
   multiSelect: boolean;
   snapping: boolean;
   xray: boolean;
+  /** drags move parts up / down instead of sliding on the floor */
+  lift: boolean;
   drag: DragState | null;
   join: JoinRequest | null;
   saveState: SaveState;
@@ -92,6 +94,7 @@ export const useStore = create<State>((set, get) => ({
   multiSelect: false,
   snapping: true,
   xray: false,
+  lift: false,
   drag: null,
   join: null,
   saveState: 'saved',

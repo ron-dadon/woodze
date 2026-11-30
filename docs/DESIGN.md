@@ -88,9 +88,20 @@ enables half-lap on crossing boards.
 ## 5. Snapping (drag)
 
 * Pointer down on a part → drag of its **top-level instance in the current
-  context**. Drag plane = plane through the grab point whose normal is the
-  grabbed face's world normal: grab the top face to slide on the floor, grab a
-  side face to move up/down along that side. Touch-friendly: no gizmo required.
+  context**. Parts **always slide flat on the floor plane** (context X/Z),
+  whichever face is grabbed: the drag plane is horizontal through the grab
+  point and the height never changes. (Originally the plane followed the
+  grabbed face, so grabbing a 2x2 by its side lifted it off the floor — users
+  found that impossible to control. Changed in Session 5.)
+* **Lift** (toolbar ↕ toggle, or hold Alt / Option while dragging): the drag
+  moves the part straight up / down only, on a vertical plane facing the
+  camera. Touch-friendly: no gizmo required.
+* **Parts are solid while dragging** (`pushOut`): if the snapped position
+  would sink into another part, it is pushed back out along a free axis to rest
+  face to face, toward the side it came from. Parts the piece already overlaps
+  when the drag starts (half laps, a rail just rotated across a board) can be
+  overlapped until the drag pulls it clear; after that they are solid too.
+  Turning snapping off also turns collision off (free placement).
 * Every frame, candidate translation is snapped **per world axis inside the drag
   plane** against all other leaf boxes' world AABBs (+ the floor):
   priority 1 face-to-face (`b.min = o.max`, `b.max = o.min`), priority 2 flush
