@@ -93,6 +93,13 @@ enables half-lap on crossing boards.
   point and the height never changes. (Originally the plane followed the
   grabbed face, so grabbing a 2x2 by its side lifted it off the floor — users
   found that impossible to control. Changed in Session 5.)
+* **Stacking**: a piece that rests on something (the floor or a part) sits on
+  top of the highest part whose footprint contains the centre of its own
+  footprint, and drops back to the floor when dragged off (`restingHeight`).
+  The grab point follows the cursor on a plane raised by the same amount, so it
+  stays under the finger. A piece only partly over another (a rail dragged
+  against a board from the side) doesn't climb it — collision stops it face to
+  face instead. A piece floated with Lift keeps its height. Session 7.
 * **Lift** (toolbar ↕ toggle, or hold Alt / Option while dragging): the drag
   moves the part straight up / down only, on a vertical plane facing the
   camera. Touch-friendly: no gizmo required.

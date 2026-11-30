@@ -7,7 +7,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, getContextAssemblyId } from '../store/useStore';
 import { leafAABB, leavesOfInstance, getAssembly, resolveContext, unionBoxes } from '../model/geometry';
 import { setTransforms } from '../model/project';
-import { penetrates, pushOut, snapDelta } from '../model/snapping';
+import { isSupported, penetrates, pushOut, restingHeight, snapDelta, type SnapGuide } from '../model/snapping';
 import type { Box3, Vec3 } from '../model/types';
 
 interface Env {
@@ -88,6 +88,16 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const zero: Vec3 = [0, 0, 0];
   const passThrough = new Set(others.flatMap((o, i) => (movingStart.some((m) => penetrates(m, o, zero)) ? [i] : [])));
 
+  // Stacking: while sliding, a piece that rests on something (the floor or a
+  // part) sits on top of whatever part is under its centre, and drops back down
+  // when dragged off it. A piece deliberately floated with Lift keeps its height
+  // (it only rises if dragged over something taller).
+  const onFloor = asmId === project.rootId;
+  const startBottom = unionBoxes(movingStart)?.min[1] ?? 0;
+  const supported = !lifting && isSupported(movingStart, others, onFloor);
+  const restFallback = supported && onFloor ? 0 : startBottom;
+  const restAt = (dx: number, dz: number) => restingHeight(movingStart, others, dx, dz, restFallback);
+
   const startX = e.nativeEvent.clientX;
   const startY = e.nativeEvent.clientY;
   const pointerId = e.nativeEvent.pointerId;
@@ -118,6 +128,23 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     if (dWorld.length() > 50000) return; // grazing angle
     const d = dWorld.applyMatrix3(ctxRotInv);
     const delta: Vec3 = [free[0] ? d.x : 0, free[1] ? d.y : 0, free[2] ? d.z : 0];
+    let support: Box3 | null = null;
+    if (!lifting) {
+      // rise onto / drop off parts: the grab point follows the cursor on a
+      // plane raised (or lowered) by the same amount, so it stays under the finger
+      for (let pass = 0; pass < 2; pass++) {
+        const rest = restAt(delta[0], delta[2]);
+        const dy = rest.y - startBottom;
+        support = rest.support;
+        if (Math.abs(dy - delta[1]) < 1e-6) break;
+        delta[1] = dy;
+        const raised = plane.clone().translate(ctxUp.clone().multiplyScalar(dy));
+        if (!raycaster.ray.intersectPlane(raised, hit)) break;
+        const d2 = hit.clone().sub(grab).applyMatrix3(ctxRotInv);
+        delta[0] = d2.x;
+        delta[2] = d2.z;
+      }
+    }
     const st = useStore.getState();
     const moved = movingStart.map((b) => ({
       min: [b.min[0] + delta[0], b.min[1] + delta[1], b.min[2] + delta[2]] as Vec3,
@@ -125,18 +152,28 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     }));
     const snap = snapDelta(moved, others, free, {
       threshold: SNAP_PX * worldPerPixel(),
-      floor: asmId === project.rootId,
+      floor: onFloor,
       grid: st.snapping ? 5 : 1,
       enabled: st.snapping,
     });
     const snapped: Vec3 = [delta[0] + snap.delta[0], delta[1] + snap.delta[1], delta[2] + snap.delta[2]];
     for (const i of passThrough) if (!movingStart.some((m) => penetrates(m, others[i], delta))) passThrough.delete(i);
     lastDelta = st.snapping ? pushOut(movingStart, others, free, snapped, passThrough) : snapped;
+    if (!lifting) {
+      // snapping / push-out may have moved the centre on or off a part
+      const rest = restAt(lastDelta[0], lastDelta[2]);
+      if (Math.abs(rest.y - startBottom - lastDelta[1]) > 1e-6) {
+        lastDelta[1] = rest.y - startBottom;
+        if (st.snapping) lastDelta = pushOut(movingStart, others, free, lastDelta, passThrough);
+      }
+      support = rest.support;
+    }
     const pushed: Vec3 = [lastDelta[0] - delta[0], lastDelta[1] - delta[1], lastDelta[2] - delta[2]];
     const movingBox = unionBoxes(moved)!;
     // axes changed by the push-out now rest face to face: show that instead
-    const guides = snap.guides.filter((g) => Math.abs(lastDelta[g.axis] - snapped[g.axis]) < 1e-6);
-    for (const a of [0, 1, 2] as const) {
+    const guides: SnapGuide[] = snap.guides.filter((g) => (lifting || g.axis !== 1) && Math.abs(lastDelta[g.axis] - snapped[g.axis]) < 1e-6);
+    if (support) guides.unshift({ axis: 1, kind: 'face', value: support.max[1], target: support });
+    for (const a of [0, 2] as const) {
       const push = lastDelta[a] - snapped[a];
       if (Math.abs(push) < 1e-6) continue;
       guides.push({ axis: a, kind: 'face', value: push > 0 ? movingBox.min[a] + pushed[a] : movingBox.max[a] + pushed[a] });

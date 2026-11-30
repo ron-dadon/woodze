@@ -183,3 +183,36 @@ export function pushOut(
   }
   return d;
 }
+
+const SUPPORT_EPS = 0.5;
+
+/**
+ * Height (context Y) the moving piece should rest at when its footprint is
+ * moved by (dx, dz): on top of the highest part whose top-down footprint
+ * contains the centre of the piece's footprint ("drag it over something to put
+ * it on top"), otherwise on `fallback` (the floor, or where it started).
+ * Parts only partly under the piece - a board dragged against another from the
+ * side - don't lift it: those are handled by `pushOut` (face to face).
+ * Returns the bottom height, not a delta.
+ */
+export function restingHeight(moving: Box3[], others: Box3[], dx: number, dz: number, fallback: number): { y: number; support: Box3 | null } {
+  const all = unionBoxes(moving);
+  if (!all) return { y: fallback, support: null };
+  const cx = (all.min[0] + all.max[0]) / 2 + dx;
+  const cz = (all.min[2] + all.max[2]) / 2 + dz;
+  let best: Box3 | null = null;
+  for (const o of others) {
+    const inside = cx > o.min[0] + SUPPORT_EPS && cx < o.max[0] - SUPPORT_EPS && cz > o.min[2] + SUPPORT_EPS && cz < o.max[2] - SUPPORT_EPS;
+    if (inside && (!best || o.max[1] > best.max[1])) best = o;
+  }
+  return best && best.max[1] > fallback - SUPPORT_EPS ? { y: best.max[1], support: best } : { y: fallback, support: null };
+}
+
+/** Whether a piece rests on the floor (y = 0) or on top of another part, rather than floating. */
+export function isSupported(moving: Box3[], others: Box3[], floor: boolean): boolean {
+  const all = unionBoxes(moving);
+  if (!all) return false;
+  if (floor && Math.abs(all.min[1]) < SUPPORT_EPS) return true;
+  const r = restingHeight(moving, others, 0, 0, -Infinity);
+  return !!r.support && Math.abs(r.y - all.min[1]) < SUPPORT_EPS;
+}

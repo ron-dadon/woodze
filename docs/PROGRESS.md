@@ -288,3 +288,23 @@ inset to "half the face minus 1 mm" instead of shrinking it to fit.
 * Contact strip labels: the per-gap labels collided on small faces
   ("18 mm2 mm"); now one line per axis, e.g. "9.5 mm from edge · 19 mm apart".
 * Verified in the browser: 2 × 2 nails form an even grid on the 38 × 38 face.
+
+## Session 7 — 2026-11-30 (night, IST) — stacking parts on top of others
+
+**Report**: standing a post on the top face of a frame was impossible.
+
+* **Cause**: since Session 5 drags keep the part's height, and parts are
+  solid, so a post on the floor was pushed off the frame sideways. The only
+  way up was Lift, then slide, then Lift down — not discoverable.
+* **Fix**: `restingHeight` / `isSupported` in `src/model/snapping.ts`, wired
+  into the drag (`src/viewport/interaction.ts`). A resting piece sits on top
+  of the highest part under the centre of its footprint and drops back to the
+  floor when dragged off; the grab point stays under the cursor on a raised
+  plane; height is re-checked after snapping / push-out. Partly-over (side)
+  contact still stops face to face. A "face" guide is shown for the support.
+  Hint text, README, DESIGN §5 updated.
+* **Tests**: 5 new (54 total pass).
+* **Verified in the browser**: frame of four 2x2s + a 600 mm standing post;
+  dragged beside the back rail it stops flush outside; dragged over the
+  corner it sits on top at y 38..638, flush with the corner on x and z;
+  dragged off it drops to y 0.

@@ -17,7 +17,7 @@ import {
   type NewPartSpec,
 } from './project';
 import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap, spread, suggestedJointType } from './joints';
-import { pushOut, snapDelta } from './snapping';
+import { isSupported, pushOut, restingHeight, snapDelta } from './snapping';
 import { computeCutList } from './cutlist';
 import { parseProjectFile, serializeProject } from './fileFormat';
 import type { Project, Vec3 } from './types';
@@ -539,5 +539,32 @@ describe('fastener spacing on small faces', () => {
   });
   it('centres a single fastener', () => {
     expect(spread(0, 38, 1, 20)).toEqual([19]);
+  });
+});
+
+describe('stacking (restingHeight)', () => {
+  const frameRail = { min: [0, 0, 0], max: [900, 38, 38] } as never;
+  const post = [{ min: [100, 0, 200], max: [138, 600, 238] }] as never; // standing on the floor, away from the rail
+
+  it('rests on the floor when nothing is under its centre', () => {
+    expect(restingHeight(post, [frameRail], 0, 0, 0).y).toBe(0);
+  });
+  it('rises onto a part whose top is under its centre', () => {
+    const r = restingHeight(post, [frameRail], 0, -200, 0); // centre now at z 19, over the rail
+    expect(r.y).toBe(38);
+    expect(r.support).toBe(frameRail);
+  });
+  it('does not climb a part that is only partly under it (side contact)', () => {
+    // post overlaps the rail by 13 mm but its centre (z 44) is beside it
+    expect(restingHeight(post, [frameRail], 0, -175, 0).y).toBe(0);
+  });
+  it('picks the highest support', () => {
+    const block = { min: [90, 38, 0], max: [150, 100, 38] } as never;
+    expect(restingHeight(post, [frameRail, block], 0, -200, 0).y).toBe(100);
+  });
+  it('knows a piece on top of another is supported', () => {
+    const onTop = [{ min: [100, 38, 0], max: [138, 638, 38] }] as never;
+    expect(isSupported(onTop, [frameRail], true)).toBe(true);
+    expect(isSupported([{ min: [100, 50, 200], max: [138, 650, 238] }] as never, [frameRail], true)).toBe(false);
   });
 });

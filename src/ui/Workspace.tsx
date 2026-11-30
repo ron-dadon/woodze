@@ -517,7 +517,7 @@ export function ViewportOverlays() {
       {!join && !make && !hasSelection && (
         <div className="ov-hint hide-narrow">
           <span>Drag a part to move it · drag empty space to orbit · two fingers to pan and zoom</span>
-          <span>Parts slide flat on the floor · turn on Lift (or hold Alt) to move up / down · double-tap a component to edit it</span>
+          <span>Parts slide on the floor · drag one over another to set it on top · Lift (or Alt) moves up / down · double-tap a component to edit it</span>
         </div>
       )}
       <div className="ov-bottom">{join ? <ContactStrip /> : !make && <SelectionToolbar />}</div>

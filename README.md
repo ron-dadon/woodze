@@ -11,7 +11,8 @@ files. Tablet & touch friendly.
   (inputs accept `3 1/2"`, `89mm`, `8.9cm`, `2'`).
 * **Move with snapping** — drag a piece and it slides flat on the floor; turn
   on Lift (↕ in the view toolbar) or hold Alt / Option to move it up / down.
-  Parts are solid: drag one against another and it stops face to face. It
+  Parts are solid: drag one against another and it stops face to face; drag
+  it over another and it sits on top (drag it off and it drops to the floor). It
   snaps face-to-face, to flush edges, to centres and to the floor.
 * **Join** — select two touching pieces → Join. Only joints that make sense for
   the contact are offered: screws, nails, pocket screws, dowels, butt + glue,
