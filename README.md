@@ -14,6 +14,10 @@ files. Tablet & touch friendly.
   Parts are solid: drag one against another and it stops face to face; drag
   it over another and it sits on top (drag it off and it drops to the floor). It
   snaps face-to-face, to flush edges, to centres and to the floor.
+* **Mate** — place parts exactly: tap a face (or a corner / edge middle) on the
+  part to move, then one on the part it goes to, and pick Touch (face to face),
+  Flush (same plane) or Meet (point to point). The part turns if needed; live
+  preview, then Apply.
 * **Join** — select two touching pieces → Join. Only joints that make sense for
   the contact are offered: screws, nails, pocket screws, dowels, butt + glue,
   dado, groove, rabbet, mortise & tenon, half lap. Each has editable parameters
@@ -30,7 +34,7 @@ files. Tablet & touch friendly.
 
 Shortcuts (keyboard optional): `Ctrl/Cmd+Z` undo, `Ctrl+Shift+Z` / `Ctrl+Y` redo,
 `Ctrl+D` duplicate, `Ctrl+A` select all, `Del` delete, `R` rotate (Shift+R about X),
-`J` join, `N` new part, `Enter` edit component, `Esc` cancel / back.
+`J` join, `M` mate, `N` new part, `Enter` edit component, `Esc` cancel / back.
 
 UI design: based on the "Kerf" design canvas (warm workshop chrome, orange =
 acting, blue = assisting). Details in [docs/DESIGN.md §10](docs/DESIGN.md).

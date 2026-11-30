@@ -9,6 +9,9 @@ import { partGeometry } from './partGeometry';
 import { onPartPointerDown, setInteractionEnv } from './interaction';
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
+import { mateOutcome } from '../ui/mateLogic';
+import type { MatePick } from '../store/useStore';
+import type { Vec3 } from '../model/types';
 import { resolveContext } from '../model/geometry';
 import type { SnapGuide } from '../model/snapping';
 import type { Box3 } from '../model/types';
@@ -114,6 +117,45 @@ function PartMesh({
       )}
     </mesh>
   );
+}
+
+/** A picked mate face (tinted quad) or point (dot), in context coordinates. */
+function MateMarker({ pick, color, map }: { pick: MatePick; color: string; map?: (p: Vec3) => Vec3 }) {
+  const m = map ?? ((p: Vec3) => p);
+  const geom = useMemo(() => {
+    const n = new Vector3(...(map ? m(add(pick.point, pick.normal)) : add(pick.point, pick.normal))).sub(new Vector3(...m(pick.point))).normalize();
+    const lift = (p: Vec3): [number, number, number] => {
+      const q = new Vector3(...m(p)).addScaledVector(n, 0.6);
+      return [q.x, q.y, q.z];
+    };
+    const q = pick.quad.map(lift);
+    return { q, outline: [...q, q[0]], dot: lift(pick.point) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick, map]);
+  return (
+    <group>
+      {pick.kind === 'face' && (
+        <mesh renderOrder={20}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[new Float32Array([...geom.q[0], ...geom.q[1], ...geom.q[2], ...geom.q[0], ...geom.q[2], ...geom.q[3]]), 3]}
+            />
+          </bufferGeometry>
+          <meshBasicMaterial color={color} transparent opacity={0.45} side={2} depthTest={false} />
+        </mesh>
+      )}
+      <Line points={geom.outline} color={color} lineWidth={2.5} depthTest={false} renderOrder={21} />
+      <mesh position={geom.dot} renderOrder={22}>
+        <sphereGeometry args={[pick.kind === 'point' ? 10 : 5, 16, 12]} />
+        <meshBasicMaterial color={color} depthTest={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function add(a: Vec3, b: Vec3): Vec3 {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
 function FastenerMesh({ f }: { f: RenderFastener }) {
@@ -241,17 +283,23 @@ function Scene() {
   const selection = useStore((s) => s.selection);
   const xray = useStore((s) => s.xray);
   const join = useStore((s) => s.join);
+  const mate = useStore((s) => s.mate);
   const controls = useRef<OrbitControlsImpl | null>(null);
   const [hover, setHover] = useState<string | null>(null);
 
+  const mateOut = useMemo(
+    () => mateOutcome(project, resolveContext(project, contextPath).assemblyId, mate),
+    [project, contextPath, mate],
+  );
   const renderProject = useMemo(() => {
+    if (mateOut) return mateOut.project; // live preview of the mate
     if (!join) return project;
     try {
       return applyJoinRequest(project, resolveContext(project, contextPath).assemblyId, join);
     } catch {
       return project;
     }
-  }, [project, join, contextPath]);
+  }, [project, join, contextPath, mateOut]);
 
   const data = useMemo(() => buildSceneData(renderProject, contextPath, drag), [renderProject, contextPath, drag]);
   const ctxMatrix = useMemo(() => resolveContext(project, contextPath).matrix, [project, contextPath]);
@@ -265,7 +313,7 @@ function Scene() {
       <color attach="background" args={[VIEW.viewport]} />
       <InteractionBinder controls={controls} />
       <CameraRig controls={controls} leaves={data.leaves} />
-      <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI * 0.499} />
+      <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} />
       <Grid
         infiniteGrid
         cellSize={100}
@@ -280,8 +328,15 @@ function Scene() {
       />
       {data.leaves.map((leaf) => {
         const inContext = !ctxPrefix || leaf.key.startsWith(ctxPrefix + '/');
-        const emphasis: Emphasis =
-          leaf.key === aKey
+        const emphasis: Emphasis = mate
+          ? leaf.target === mate.picks[0]?.target
+            ? 'a'
+            : leaf.target === mate.picks[1]?.target
+              ? 'b'
+              : leaf.target !== null && leaf.target === hover
+                ? 'hover'
+                : 'idle'
+          : leaf.key === aKey
             ? 'a'
             : leaf.key === bKey
               ? 'b'
@@ -295,6 +350,13 @@ function Scene() {
       {data.fasteners.map((f) => (
         <FastenerMesh key={f.key} f={f} />
       ))}
+      {mate && (
+        <group matrixAutoUpdate={false} matrix={ctxMatrix}>
+          {mate.picks.map((p, i) => (
+            <MateMarker key={i} pick={p} color={i === 0 ? VIEW.act : VIEW.assist} map={i === 0 ? mateOut?.result.map : undefined} />
+          ))}
+        </group>
+      )}
       {drag?.movingBox && (
         <group matrixAutoUpdate={false} matrix={ctxMatrix}>
           {drag.guides

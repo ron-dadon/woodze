@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore';
 import { deleteSelection, duplicateSelection, exitContext, rotateSelection, selectAll } from './actions';
 import { joinFromSelection } from './Workspace';
 import { enterComponent } from '../viewport/interaction';
+import { applyMate, closeMate, startMate } from './mateLogic';
 
 export function Toasts() {
   const toasts = useStore((s) => s.toasts);
@@ -36,6 +37,11 @@ export function useShortcuts() {
         s.redo();
       } else if (s.join) {
         if (e.key === 'Escape') s.set({ join: null });
+      } else if (s.mate) {
+        if (e.key === 'Escape') {
+          if (s.mate.picks.length) s.set({ mate: { ...s.mate, picks: [] } });
+          else closeMate();
+        } else if (e.key === 'Enter') applyMate();
       } else if (mod && k === 'd') {
         e.preventDefault();
         duplicateSelection();
@@ -53,6 +59,8 @@ export function useShortcuts() {
         rotateSelection(e.shiftKey ? 0 : 1, 1);
       } else if (k === 'j' && !mod) {
         joinFromSelection();
+      } else if (k === 'm' && !mod) {
+        startMate();
       } else if (k === 'n' && !mod) {
         s.set({ newPartOpen: true });
       } else if (e.key === 'Enter' && s.selection.length === 1) {

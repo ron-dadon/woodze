@@ -308,3 +308,29 @@ inset to "half the face minus 1 mm" instead of shrinking it to fit.
   dragged beside the back rail it stops flush outside; dragged over the
   corner it sits on top at y 38..638, flush with the corner on x and z;
   dragged off it drops to y 0.
+
+## Session 8 — 2026-11-30 (night, IST) — full orbit, Mate tool
+
+**Requests**: (1) orbit all the way round, e.g. look from below; (2) quickly
+align a face of one part with a face of another; (3) manual snapping like
+SolidWorks mates — face to face, or point to point (coincident).
+
+* **Orbit**: removed the `maxPolarAngle` limit on OrbitControls (it stopped at
+  the horizon). Verified: orbited under the floor and saw the board's
+  underside.
+* **Mate tool** (2 + 3 are one feature): `src/model/mate.ts` (pure solver),
+  `src/ui/mateLogic.ts`, picking in `src/viewport/interaction.ts`, markers +
+  live preview in `Viewport.tsx`, `MatePanel` in `RightPanel.tsx`, rail
+  button + `M` shortcut, hint chip. Design in DESIGN §5b.
+  - Faces mode: Touch / Flush; Points mode (nearest corner, edge midpoint or
+    face centre of the tapped face): Meet. Optional gap and "Centre on the
+    face". Parts turn when the faces aren't parallel.
+  - Found while testing: a pure "along the normal" face mate (SolidWorks
+    semantics) put a block into the board's top plane but *beside* the board.
+    Now if the faces wouldn't overlap at all, the part slides the shortest way
+    until they do — Touch always touches.
+* **Tests**: `src/model/mate.test.ts` (10). 64 total pass.
+* **Verified in the browser**: block's end face → board's top, Touch: block
+  turned 90° and stood on the board (y 38..338, z within the board); Points:
+  block's bottom-edge midpoint → board's corner, landed exactly; toast shows
+  the turn; undo works per mate.

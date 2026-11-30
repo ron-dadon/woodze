@@ -2,9 +2,10 @@
  * Pointer interaction: tap to select, drag on a face to move with snapping
  * (docs/DESIGN.md §5). Works for mouse, pen and touch via Pointer Events.
  */
-import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three';
+import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type Mesh, type PerspectiveCamera } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
-import { useStore, getContextAssemblyId } from '../store/useStore';
+import { useStore, getContextAssemblyId, type MatePick } from '../store/useStore';
+import { mateTypesFor } from '../model/mate';
 import { leafAABB, leavesOfInstance, getAssembly, resolveContext, unionBoxes } from '../model/geometry';
 import { setTransforms } from '../model/project';
 import { isSupported, penetrates, pushOut, restingHeight, snapDelta, type SnapGuide } from '../model/snapping';
@@ -43,6 +44,10 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const store = useStore.getState();
   // Join mode: the rest of the model is locked until apply / cancel (design: Join)
   if (store.join) return;
+  if (store.mate) {
+    pickMateRef(e, target);
+    return;
+  }
   e.stopPropagation();
   activeCleanup?.();
   const { camera, dom, controls } = env;
@@ -246,4 +251,66 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
 export function contextMatrix(): Matrix4 {
   const s = useStore.getState();
   return resolveContext(s.project, s.contextPath).matrix;
+}
+
+const vec = (a: Vector3): Vec3 => [a.x, a.y, a.z];
+
+/**
+ * Mate tool: a tap picks a face (or, in Points mode, the nearest corner, edge
+ * midpoint or centre of the tapped face) of the tapped part. The first pick is
+ * the part that moves, the second the part it goes to.
+ */
+function pickMateRef(e: ThreeEvent<PointerEvent>, target: string) {
+  e.stopPropagation();
+  const st = useStore.getState();
+  const mate = st.mate!;
+  const obj = e.object as Mesh;
+  const geo = obj.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const world = obj.matrixWorld;
+  const ctxInv = contextMatrix().invert();
+  const toCtx = (local: Vector3) => vec(local.clone().applyMatrix4(world).applyMatrix4(ctxInv));
+
+  // the tapped face, snapped to the part's box face along its dominant local axis
+  const nl = e.face?.normal ?? new Vector3(0, 1, 0);
+  const comps = [Math.abs(nl.x), Math.abs(nl.y), Math.abs(nl.z)];
+  const ax = comps.indexOf(Math.max(...comps));
+  const sign = nl.getComponent(ax) >= 0 ? 1 : -1;
+  const plane = sign > 0 ? bb.max.getComponent(ax) : bb.min.getComponent(ax);
+  const [u, w] = [0, 1, 2].filter((i) => i !== ax);
+  const at = (cu: number, cw: number) => {
+    const p = new Vector3();
+    p.setComponent(ax, plane);
+    p.setComponent(u, cu);
+    p.setComponent(w, cw);
+    return p;
+  };
+  const [u0, u1, w0, w1] = [bb.min.getComponent(u), bb.max.getComponent(u), bb.min.getComponent(w), bb.max.getComponent(w)];
+  const um = (u0 + u1) / 2;
+  const wm = (w0 + w1) / 2;
+  const hit = obj.worldToLocal(e.point.clone());
+  let local: Vector3;
+  if (mate.pickKind === 'face') local = at(hit.getComponent(u), hit.getComponent(w));
+  else {
+    // nearest of the face's corners, edge midpoints and centre
+    const cands = [u0, um, u1].flatMap((cu) => [w0, wm, w1].map((cw) => at(cu, cw)));
+    local = cands.reduce((best, c) => (c.distanceTo(hit) < best.distanceTo(hit) ? c : best));
+  }
+  const nLocal = new Vector3();
+  nLocal.setComponent(ax, sign);
+  const normal = nLocal.transformDirection(world).transformDirection(ctxInv);
+  const pick: MatePick = {
+    target,
+    kind: mate.pickKind,
+    point: toCtx(local),
+    normal: vec(normal),
+    faceCenter: toCtx(at(um, wm)),
+    quad: [at(u0, w0), at(u1, w0), at(u1, w1), at(u0, w1)].map(toCtx),
+  };
+  let picks = mate.picks;
+  if (picks.length !== 1 || picks[0].target === target) picks = [pick];
+  else picks = [picks[0], pick];
+  const allowed = picks.length === 2 ? mateTypesFor(picks[0].kind, picks[1].kind) : [mate.type];
+  st.set({ mate: { ...mate, picks, type: allowed.includes(mate.type) ? mate.type : allowed[0] } });
 }

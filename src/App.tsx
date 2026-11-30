@@ -47,8 +47,8 @@ export default function App() {
     () =>
       useStore.subscribe((s, prev) => {
         if (!window.matchMedia(NARROW).matches) return;
-        if ((s.join && !prev.join) || (s.makeComponent && !prev.makeComponent)) useStore.setState({ rightOpen: true });
-        if ((!s.join && prev.join) || (!s.makeComponent && prev.makeComponent)) useStore.setState({ rightOpen: false });
+        if ((s.join && !prev.join) || (s.makeComponent && !prev.makeComponent) || (s.mate && !prev.mate)) useStore.setState({ rightOpen: true });
+        if ((!s.join && prev.join) || (!s.makeComponent && prev.makeComponent) || (!s.mate && prev.mate)) useStore.setState({ rightOpen: false });
       }),
     [],
   );

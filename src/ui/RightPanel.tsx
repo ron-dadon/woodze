@@ -11,7 +11,7 @@ import { evaluateJoint, fastenerBite, JOINT_HINTS, JOINT_SPECS, planeAxes, type 
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
 import type { Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
-import { HoldButton, LengthInput, SectionTitle, Segmented, Stepper, Swatch, TextInput } from './controls';
+import { HoldButton, LengthInput, SectionTitle, Segmented, Stepper, Swatch, TextInput, Toggle } from './controls';
 import { Icon } from './Icon';
 import {
   commitJoin,
@@ -29,6 +29,10 @@ import {
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
 import { candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { applyMate, closeMate, mateOutcome, swapMatePicks } from './mateLogic';
+import type { MateType } from '../model/mate';
+import { mateTypesFor } from '../model/mate';
+import type { MatePick } from '../store/useStore';
 import { suggestedJointType } from '../model/joints';
 
 /** ± step: 1 mm or ⅛″; with Shift 10 mm or 1″ (a whole inch reads better than 1¼″). */
@@ -773,16 +777,118 @@ function MakeComponentPanel() {
   );
 }
 
+// ------------------------------------------------------------------ mate
+
+const MATE_LABEL: Record<MateType, { label: string; hint: string }> = {
+  touch: { label: 'Touch', hint: 'The faces meet, facing each other — e.g. a rail’s end against a leg.' },
+  flush: { label: 'Flush', hint: 'The faces line up in one plane, facing the same way — e.g. level tops.' },
+  coincident: { label: 'Meet', hint: 'The point lands on the other point (or in the plane of the other face).' },
+};
+
+function MatePanel() {
+  const project = useStore((s) => s.project);
+  const mate = useStore((s) => s.mate)!;
+  const set = useStore((s) => s.set);
+  const asmId = useContextAssemblyId();
+  const out = useMemo(() => mateOutcome(project, asmId, mate), [project, asmId, mate]);
+  const nameOf = (p?: MatePick) => {
+    if (!p) return null;
+    const inst = getAssembly(project, asmId).children.find((c) => c.id === p.target);
+    return inst ? (inst.name ?? project.definitions[inst.defId]?.name ?? 'Part') : 'Part';
+  };
+  const [m, f] = mate.picks;
+  const types = m && f ? mateTypesFor(m.kind, f.kind) : mateTypesFor(mate.pickKind, mate.pickKind);
+  const update = (patch: Partial<typeof mate>) => set({ mate: { ...mate, ...patch } });
+  const what = mate.pickKind === 'face' ? 'face' : 'point';
+  const bothFaces = m?.kind === 'face' && f?.kind === 'face';
+  return (
+    <div className="make-panel" data-testid="mate-panel">
+      <div className="panel-head">
+        <div className="panel-title big">Mate</div>
+        <small className="soft">Put a face or point of one part onto another</small>
+      </div>
+      <div className="panel-scroll">
+        <section className="panel-section">
+          <SectionTitle>Tap picks</SectionTitle>
+          <Segmented
+            label="Tap picks"
+            value={mate.pickKind}
+            options={[
+              { value: 'face', label: 'Faces' },
+              { value: 'point', label: 'Points' },
+            ]}
+            onChange={(v) => update({ pickKind: v })}
+            testIdPrefix="mate-kind"
+          />
+          <p className="hint">{mate.pickKind === 'face' ? 'Tap anywhere on a face.' : 'Tap near a corner, an edge’s middle or a face’s centre.'}</p>
+        </section>
+        <section className="panel-section">
+          <div className="list-card">
+            <div className="list-row">
+              <span className="swatch-dot act" />
+              <span className="grow">
+                <b>Moves</b> · {m ? `${nameOf(m)} — ${m.kind}` : <span className="soft">tap a {what} on the part to move</span>}
+              </span>
+            </div>
+            <div className="list-row">
+              <span className="swatch-dot assist" />
+              <span className="grow">
+                <b>Stays</b> · {f ? `${nameOf(f)} — ${f.kind}` : <span className="soft">{m ? `now tap a ${what} on the part it goes to` : '—'}</span>}
+              </span>
+            </div>
+          </div>
+          {m && f && (
+            <button className="btn" onClick={swapMatePicks} data-testid="mate-swap">
+              <Icon name="swap" /> Swap which part moves
+            </button>
+          )}
+        </section>
+        <section className="panel-section">
+          <SectionTitle>How</SectionTitle>
+          <Segmented
+            label="Mate type"
+            value={types.includes(mate.type) ? mate.type : types[0]}
+            options={types.map((t) => ({ value: t, label: MATE_LABEL[t].label }))}
+            onChange={(t) => update({ type: t })}
+            testIdPrefix="mate-type"
+          />
+          <p className="hint">{MATE_LABEL[types.includes(mate.type) ? mate.type : types[0]].hint}</p>
+          <div className="field-grid">
+            <label className="field">
+              <span>Gap</span>
+              <LengthInput value={mate.offset} units={project.units} onCommit={(mm) => update({ offset: mm })} ariaLabel="Gap" testId="mate-gap" />
+            </label>
+          </div>
+          {(bothFaces || !m) && mate.pickKind === 'face' && (
+            <Toggle on={mate.centre} onChange={(v) => update({ centre: v })} title="Centre on the face" sub="Also slide it so the two faces’ centres line up" />
+          )}
+          {out && out.result.turned > 0.5 && <p className="hint">The part will turn {Math.round(out.result.turned)}° so the faces are parallel.</p>}
+        </section>
+      </div>
+      <div className="panel-foot two-col wide-second">
+        <button className="btn big" onClick={closeMate}>
+          Done
+        </button>
+        <button className="btn big primary" disabled={!out} onClick={applyMate} data-testid="mate-apply">
+          Apply mate
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ panel
 
 export function RightPanel() {
   const tab = useStore((s) => s.rightTab);
   const join = useStore((s) => s.join);
   const make = useStore((s) => s.makeComponent);
+  const mate = useStore((s) => s.mate);
   const selection = useStore((s) => s.selection);
   const set = useStore((s) => s.set);
   let body;
   if (join) body = <JoinPanel />;
+  else if (mate) body = <MatePanel />;
   else if (make) body = <MakeComponentPanel />;
   else if (tab === 'cutlist') body = <CutList />;
   else if (selection.length === 1) body = <SingleInspector key={selection[0]} id={selection[0]} />;

@@ -1912,3 +1912,22 @@ select {
     width: 100%;
   }
 }
+
+/* Mate panel */
+.swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+.swatch-dot.act {
+  background: var(--act);
+}
+.swatch-dot.assist {
+  background: var(--assist);
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}

@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import type { Box3, JointParams, JointType, PartRef, Project, Vec3 } from '../model/types';
 import type { SnapGuide } from '../model/snapping';
+import type { MateKind, MateRef, MateType } from '../model/mate';
 import { createProject } from '../model/project';
 import { resolveContext } from '../model/geometry';
 
@@ -38,6 +39,23 @@ export type RightTab = 'inspector' | 'cutlist';
 export type Screen = 'editor' | 'projects';
 export type ViewDir = '3d' | 'front' | 'top' | 'side';
 
+/** A picked mate reference: the context-level instance it belongs to + geometry (context coords). */
+export interface MatePick extends MateRef {
+  target: string;
+  /** the picked face's corners (context coords), for drawing it */
+  quad: Vec3[];
+}
+
+export interface MateState {
+  /** what a tap picks */
+  pickKind: MateKind;
+  /** [moving, fixed] */
+  picks: MatePick[];
+  type: MateType;
+  offset: number;
+  centre: boolean;
+}
+
 export interface Toast {
   id: number;
   text: string;
@@ -57,6 +75,8 @@ interface State {
   lift: boolean;
   drag: DragState | null;
   join: JoinRequest | null;
+  /** Mate tool open (align / snap a face or point onto another) */
+  mate: MateState | null;
   saveState: SaveState;
   screen: Screen;
   leftPanel: LeftPanel;
@@ -97,6 +117,7 @@ export const useStore = create<State>((set, get) => ({
   lift: false,
   drag: null,
   join: null,
+  mate: null,
   saveState: 'saved',
   screen: 'editor',
   leftPanel: null,
@@ -141,6 +162,7 @@ export const useStore = create<State>((set, get) => ({
       selection: [],
       contextPath: [],
       join: null,
+      mate: null,
       drag: null,
       makeComponent: null,
       saveState: 'saved',
@@ -183,7 +205,9 @@ export const useStore = create<State>((set, get) => ({
 
 /** Drop selected ids / context entries that no longer exist (after undo, delete…). */
 function sanitizeSelection() {
-  const { project, contextPath, selection } = useStore.getState();
+  const { project, contextPath, selection, mate } = useStore.getState();
+  // mate picks hold geometry from before the undo / redo: start the picks over
+  if (mate?.picks.length) useStore.setState({ mate: { ...mate, picks: [] } });
   // validate context path
   const valid: string[] = [];
   let asmId = project.rootId;

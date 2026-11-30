@@ -128,6 +128,32 @@ enables half-lap on crossing boards.
 * Snapping can be turned off (toolbar magnet toggle) and a grid step (default
   10 mm) is applied when no snap is found.
 * Rotation: big ±90° buttons around X/Y/Z, plus numeric fields.
+* Camera: orbit is unrestricted (no polar limit) so parts can be inspected from
+  below. Session 8.
+
+## 5b. Mates (align / manual snap)
+
+SolidWorks-style mates for placing parts exactly, without dragging
+(`src/model/mate.ts`, tool: rail **Mate**, shortcut `M`). Session 8.
+
+* **Picks**: tap a face (Faces mode), or the nearest corner / edge midpoint /
+  centre of the tapped face (Points mode). Pick 1 is on the part that moves,
+  pick 2 on the part that stays (Swap reverses). Picks are stored in
+  edit-context coordinates with the face's outward normal, centre and corners.
+  Tapping the same part again re-picks; a tap after two picks starts over.
+* **Types**: faces → **Touch** (faces meet, facing each other) or **Flush**
+  (same plane, same direction); anything with a point → **Meet** (point to
+  point, or point into a face's plane).
+* **Solve**: if two faces aren't parallel the moving part turns about the
+  picked point (shortest rotation; e.g. 90°), then slides along the fixed
+  face's normal by the plane distance + gap. Sideways it stays put, except:
+  "Centre on the face" lines up the face centres, and if the faces would not
+  overlap at all it slides the shortest way until they do (so Touch always
+  touches). A component moves as a whole (picks resolve to the context-level
+  instance).
+* **Preview / apply**: with two picks, the scene renders the moved project
+  live; Apply commits it (one undo step) and keeps the tool open for the next
+  mate. Enter applies, Esc clears picks / closes.
 
 ## 6. Joints
 

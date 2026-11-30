@@ -9,6 +9,7 @@ import { JOINT_SPECS, planeAxes } from '../model/joints';
 import { prettyLength } from '../model/units';
 import { setUnits } from '../model/project';
 import type { SnapGuide } from '../model/snapping';
+import { closeMate, startMate } from './mateLogic';
 import { Icon } from './Icon';
 import { Segmented } from './controls';
 import {
@@ -151,8 +152,9 @@ export function ToolRail() {
   const leftPanel = useStore((s) => s.leftPanel);
   const rightTab = useStore((s) => s.rightTab);
   const join = useStore((s) => s.join);
+  const mate = useStore((s) => s.mate);
   const s = useStore.getState;
-  const locked = !!join;
+  const locked = !!join || !!mate;
   return (
     <nav className="rail" aria-label="Tools">
       <RailButton icon="select" label="Select" on={!multi} disabled={locked} onClick={() => s().set({ multiSelect: false })} testId="tool-select" />
@@ -162,6 +164,7 @@ export function ToolRail() {
       <RailButton icon="addPart" label="Add part" disabled={locked} onClick={() => s().set({ newPartOpen: true })} testId="tool-add" />
       <RailButton icon="join" label="Join" disabled={locked || !sel} onClick={joinFromSelection} testId="tool-join" />
       <RailButton icon="component" label="Component" disabled={locked || !sel} onClick={makeComponentFromSelection} testId="tool-component" />
+      <RailButton icon="mate" label="Mate" on={!!mate} disabled={!!join} onClick={() => (mate ? closeMate() : startMate())} testId="tool-mate" />
       <div className="rail-grow" />
       <RailButton
         icon="scene"
@@ -213,6 +216,24 @@ const SNAP_LABEL: Record<SnapGuide['kind'], string> = {
   center: 'centred',
   grid: 'grid',
 };
+
+function MateChip() {
+  const mate = useStore((s) => s.mate);
+  if (!mate) return null;
+  const what = mate.pickKind === 'face' ? 'face' : 'point';
+  const text =
+    mate.picks.length === 0
+      ? `Tap a ${what} on the part to move`
+      : mate.picks.length === 1
+        ? `Now tap a ${what} on the part it goes to`
+        : 'Check the preview, then Apply mate';
+  return (
+    <div className="chip light" data-testid="mate-chip">
+      <Icon name="mate" />
+      <b>{text}</b>
+    </div>
+  );
+}
 
 function SnapChip() {
   const drag = useStore((s) => s.drag);
@@ -496,12 +517,15 @@ function ContextBanner() {
 export function ViewportOverlays() {
   const join = useStore((s) => s.join);
   const make = useStore((s) => s.makeComponent);
+  const mate = useStore((s) => s.mate);
   const drag = useStore((s) => s.drag);
   const hasSelection = useStore((s) => s.selection.length > 0);
   return (
     <>
       <div className="ov-top-left">
-        {drag ? <SnapChip /> : join ? <JoinChips /> : make ? (
+        {drag ? <SnapChip /> : join ? <JoinChips /> : mate ? (
+          <MateChip />
+        ) : make ? (
           <div className="chip light">
             <b>Tap parts to add or remove</b>
             <span className="soft hide-narrow">· or use Select connected</span>
@@ -514,13 +538,13 @@ export function ViewportOverlays() {
       <div className="ov-top-center">
         <ContextBanner />
       </div>
-      {!join && !make && !hasSelection && (
+      {!join && !make && !mate && !hasSelection && (
         <div className="ov-hint hide-narrow">
           <span>Drag a part to move it · drag empty space to orbit · two fingers to pan and zoom</span>
           <span>Parts slide on the floor · drag one over another to set it on top · Lift (or Alt) moves up / down · double-tap a component to edit it</span>
         </div>
       )}
-      <div className="ov-bottom">{join ? <ContactStrip /> : !make && <SelectionToolbar />}</div>
+      <div className="ov-bottom">{join ? <ContactStrip /> : !make && !mate && <SelectionToolbar />}</div>
     </>
   );
 }
