@@ -415,34 +415,68 @@ function ContactStrip() {
   }, [join, project, asmId]);
   if (!join || !data) return null;
   const u = project.units;
-  const xs = [...new Set(data.pts.map((p) => Math.round(p.mm * 10) / 10))];
-  const labels: { from: number; to: number; text: string }[] = [];
-  if (xs.length) labels.push({ from: 0, to: xs[0] / data.len, text: prettyLength(xs[0], u) });
-  if (xs.length > 1) labels.push({ from: xs[0] / data.len, to: xs[1] / data.len, text: prettyLength(xs[1] - xs[0], u) });
+  // Distances along the face (u, left → right) and across it (v, bottom → top)
+  // from the edge to the first fastener row and between the first two.
+  const gaps = (vals: number[], total: number) => {
+    const xs = [...new Set(vals.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b);
+    const out: { from: number; to: number; text: string }[] = [];
+    if (xs.length) out.push({ from: 0, to: xs[0] / total, text: prettyLength(xs[0], u) });
+    if (xs.length > 1) out.push({ from: xs[0] / total, to: xs[1] / total, text: prettyLength(xs[1] - xs[0], u) });
+    return out;
+  };
+  const uLabels = gaps(
+    data.pts.map((p) => p.mm),
+    data.len,
+  );
+  const vLabels = gaps(
+    data.pts.map((p) => p.y * data.wid),
+    data.wid,
+  );
+  // Draw the face at its true proportions (a 38 × 38 end is a square), up to
+  // FACE_MAX_H tall. Very long, thin faces get a minimum height and say so.
+  const MIN_ASPECT = 0.08;
+  const aspect = data.wid / data.len;
+  const shown = Math.max(aspect, MIN_ASPECT);
+  const toScale = aspect >= MIN_ASPECT;
   return (
     <section className="contact-strip" aria-label="Contact face">
       <div className="cs-head">
         <h2>Contact face</h2>
-        <span className="mono soft">
+        <span className="mono soft" data-testid="contact-size">
           {prettyLength(data.len, u)} × {prettyLength(data.wid, u)}
         </span>
+        {!toScale && <span className="soft small">height not to scale</span>}
         <span className="grow" />
         <span className="soft small hide-narrow">Set exact spots with “Manual positions”</span>
       </div>
       <div className="cs-body">
-        {labels.map((l, i) => (
-          <div key={i} className="cs-label" style={{ left: `${l.from * 100}%`, width: `${(l.to - l.from) * 100}%` }}>
-            {l.text}
+        <div className="cs-shape" style={{ width: `min(100% - 104px, calc(var(--cs-max-h) / ${shown}))` }}>
+          <div className="cs-labels-u">
+            {uLabels.map((l, i) => (
+              <div key={i} className="cs-label" style={{ left: `${l.from * 100}%`, width: `${(l.to - l.from) * 100}%` }}>
+                {l.text}
+              </div>
+            ))}
           </div>
-        ))}
-        <div className="cs-face">
-          {data.pts.map((p, i) => (
-            <span key={i} className="cs-dot" style={{ left: `${p.x * 100}%`, top: `${Math.min(0.85, Math.max(0.15, p.y)) * 100}%` }} />
-          ))}
-        </div>
-        <div className="cs-ends mono">
-          <span>0</span>
-          <span>{prettyLength(data.len, u)}</span>
+          <div className="cs-face-row">
+            <div className="cs-labels-v">
+              {vLabels.map((l, i) => (
+                <div key={i} className="cs-vlabel" style={{ bottom: `${l.from * 100}%`, height: `${(l.to - l.from) * 100}%` }}>
+                  {l.text}
+                </div>
+              ))}
+            </div>
+            <div className="cs-face" style={{ aspectRatio: `${1 / shown}` }} data-testid="contact-face">
+              {data.pts.map((p, i) => (
+                <span key={i} className="cs-dot" style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }} />
+              ))}
+            </div>
+            <div className="cs-side mono">{prettyLength(data.wid, u)}</div>
+          </div>
+          <div className="cs-ends mono">
+            <span>0</span>
+            <span>{prettyLength(data.len, u)}</span>
+          </div>
         </div>
       </div>
     </section>

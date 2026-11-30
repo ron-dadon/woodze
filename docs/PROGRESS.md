@@ -258,3 +258,22 @@ three axes; it didn't stay flat on the surface.
   rotating the short rail then two drags (a rough one, then a ~16 px nudge)
   put it exactly in the corner (x −450..−412, z 38..438); Lift moves only y
   (0 → 100) and undo restores it.
+
+## Session 6 — 2026-11-30 (night, IST) — contact face drawing
+
+**Report**: joining two 2x2s at a frame corner, the Join screen's bottom strip
+seemed to say the joint was 19 mm × 38 mm; suspected misplaced fasteners.
+
+* **Cause**: the "Contact face" strip always drew the face as a long thin bar,
+  whatever its real shape, and its only label ("19 mm") is the distance from
+  the edge to the first fastener. A 38 × 38 end looked like a 38-long sliver.
+* **Checked the fasteners**: not misplaced. In A's frame both nails sit at the
+  centre of the rail's 38 mm end (x −431), rows 9.5 mm in from each edge,
+  running through A's 38 mm into B.
+* **Fix** (`ContactStrip` in `src/ui/Workspace.tsx`, `.cs-*` CSS): the face is
+  drawn at true proportions (square for 38 × 38), at most 96 px tall; very long,
+  thin faces get a minimum height and say "height not to scale". Distances on
+  both axes: along the top (edge → first fastener, then spacing) and on the left
+  (bottom edge → first row, then row spacing); width on the right.
+* **Verified in the browser**: 38 × 38 face shows as a square, one screw at
+  19 / 19; nails with 2 rows show 9.5 mm and 19 mm.
