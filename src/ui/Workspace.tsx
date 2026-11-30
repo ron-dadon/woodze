@@ -415,23 +415,17 @@ function ContactStrip() {
   }, [join, project, asmId]);
   if (!join || !data) return null;
   const u = project.units;
-  // Distances along the face (u, left → right) and across it (v, bottom → top)
-  // from the edge to the first fastener row and between the first two.
-  const gaps = (vals: number[], total: number) => {
+  // Distances along the face (u, left → right) and across it (v, bottom → top):
+  // edge → first fastener, then the spacing. Written as one line per axis so
+  // the labels never collide on a small face.
+  const describe = (vals: number[]) => {
     const xs = [...new Set(vals.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b);
-    const out: { from: number; to: number; text: string }[] = [];
-    if (xs.length) out.push({ from: 0, to: xs[0] / total, text: prettyLength(xs[0], u) });
-    if (xs.length > 1) out.push({ from: xs[0] / total, to: xs[1] / total, text: prettyLength(xs[1] - xs[0], u) });
-    return out;
+    if (!xs.length) return '';
+    const first = `${prettyLength(xs[0], u)} from edge`;
+    return xs.length > 1 ? `${first} · ${prettyLength(xs[1] - xs[0], u)} apart` : first;
   };
-  const uLabels = gaps(
-    data.pts.map((p) => p.mm),
-    data.len,
-  );
-  const vLabels = gaps(
-    data.pts.map((p) => p.y * data.wid),
-    data.wid,
-  );
+  const uText = describe(data.pts.map((p) => p.mm));
+  const vText = describe(data.pts.map((p) => p.y * data.wid));
   // Draw the face at its true proportions (a 38 × 38 end is a square), up to
   // FACE_MAX_H tall. Very long, thin faces get a minimum height and say so.
   const MIN_ASPECT = 0.08;
@@ -450,22 +444,10 @@ function ContactStrip() {
         <span className="soft small hide-narrow">Set exact spots with “Manual positions”</span>
       </div>
       <div className="cs-body">
-        <div className="cs-shape" style={{ width: `min(100% - 104px, calc(var(--cs-max-h) / ${shown}))` }}>
-          <div className="cs-labels-u">
-            {uLabels.map((l, i) => (
-              <div key={i} className="cs-label" style={{ left: `${l.from * 100}%`, width: `${(l.to - l.from) * 100}%` }}>
-                {l.text}
-              </div>
-            ))}
-          </div>
+        <div className="cs-shape" style={{ width: `min(100% - 220px, calc(var(--cs-max-h) / ${shown}))` }}>
+          <div className="cs-labels-u mono">{uText}</div>
           <div className="cs-face-row">
-            <div className="cs-labels-v">
-              {vLabels.map((l, i) => (
-                <div key={i} className="cs-vlabel" style={{ bottom: `${l.from * 100}%`, height: `${(l.to - l.from) * 100}%` }}>
-                  {l.text}
-                </div>
-              ))}
-            </div>
+            <div className="cs-labels-v mono">{vText.split(' · ').map((t) => <span key={t}>{t}</span>)}</div>
             <div className="cs-face" style={{ aspectRatio: `${1 / shown}` }} data-testid="contact-face">
               {data.pts.map((p, i) => (
                 <span key={i} className="cs-dot" style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }} />

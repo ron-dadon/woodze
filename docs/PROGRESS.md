@@ -277,3 +277,14 @@ seemed to say the joint was 19 mm × 38 mm; suspected misplaced fasteners.
   (bottom edge → first row, then row spacing); width on the right.
 * **Verified in the browser**: 38 × 38 face shows as a square, one screw at
   19 / 19; nails with 2 rows show 9.5 mm and 19 mm.
+
+**Follow-up — fasteners bunched together**: 2 nails per row with a 20 mm edge
+inset on a 38 mm face landed at 18 and 20 mm (2 mm apart). `spread` clamped the
+inset to "half the face minus 1 mm" instead of shrinking it to fit.
+* Fix (`spread` in `src/model/joints.ts`, used for count and rows): if the
+  inset doesn't fit, it becomes half a cell (span / 2n), so n fasteners split
+  the face evenly (2 on 38 mm → 9.5 / 28.5). A single fastener stays centred;
+  long faces keep the requested inset. 3 tests (49 total pass).
+* Contact strip labels: the per-gap labels collided on small faces
+  ("18 mm2 mm"); now one line per axis, e.g. "9.5 mm from edge · 19 mm apart".
+* Verified in the browser: 2 × 2 nails form an even grid on the 38 × 38 face.

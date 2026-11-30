@@ -113,12 +113,19 @@ function bAxisAlong(ctx: JointContext, axisInA: number): number {
   return -1;
 }
 
-/** Evenly distributed positions along [lo, hi] with inset. */
-function spread(lo: number, hi: number, count: number, inset: number): number[] {
+/**
+ * Evenly distributed positions along [lo, hi], `inset` from each end. When the
+ * span is too short for the inset (e.g. 2 nails, 20 mm inset, on a 38 mm face)
+ * the inset shrinks to half a cell (span / 2n), so the fasteners still split the
+ * face evenly (9.5 / 28.5 mm) instead of bunching up in the middle.
+ */
+export function spread(lo: number, hi: number, count: number, inset: number): number[] {
   const n = Math.max(1, Math.round(count));
-  const a = lo + inset;
-  const b = hi - inset;
-  if (n === 1 || b <= a) return [(lo + hi) / 2];
+  if (n === 1) return [(lo + hi) / 2];
+  const span = hi - lo;
+  const ins = Math.max(0, Math.min(inset, span / (2 * n)));
+  const a = lo + ins;
+  const b = hi - ins;
   return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
 }
 
@@ -129,10 +136,9 @@ function layout(c: Contact, p: JointParams): Vec3[] {
   const inset = num(p, 'inset', 25);
   const us = manual.length
     ? manual.map((o) => c.rect.min[u] + o)
-    : spread(c.rect.min[u], c.rect.max[u], num(p, 'count', 2), Math.min(inset, ext(c.rect, u) / 2 - 1));
+    : spread(c.rect.min[u], c.rect.max[u], num(p, 'count', 2), inset);
   const rows = Math.max(1, Math.round(num(p, 'rows', 1)));
-  const vInset = Math.min(inset, ext(c.rect, v) / 4);
-  const vs = spread(c.rect.min[v], c.rect.max[v], rows, vInset);
+  const vs = spread(c.rect.min[v], c.rect.max[v], rows, inset);
   const pts: Vec3[] = [];
   for (const uu of us)
     for (const vv of vs) {

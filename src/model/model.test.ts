@@ -16,7 +16,7 @@ import {
   rotationFromEulerDeg,
   type NewPartSpec,
 } from './project';
-import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap, suggestedJointType } from './joints';
+import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap, spread, suggestedJointType } from './joints';
 import { pushOut, snapDelta } from './snapping';
 import { computeCutList } from './cutlist';
 import { parseProjectFile, serializeProject } from './fileFormat';
@@ -524,5 +524,20 @@ describe('dragged parts are solid (pushOut)', () => {
 
   it('does nothing when there is no collision', () => {
     expect(pushOut([box(-200, 100, 200, 138)], [long], [true, false, true], [10, 0, -20])).toEqual([10, 0, -20]);
+  });
+});
+
+describe('fastener spacing on small faces', () => {
+  it('splits a 38 mm face evenly when the inset does not fit', () => {
+    expect(spread(0, 38, 2, 20)).toEqual([9.5, 28.5]);
+    const three = spread(0, 38, 3, 25);
+    expect(three[1] - three[0]).toBeCloseTo(three[2] - three[1]);
+    expect(three[0]).toBeCloseTo(38 / 6);
+  });
+  it('keeps the requested inset when there is room', () => {
+    expect(spread(0, 400, 3, 25)).toEqual([25, 200, 375]);
+  });
+  it('centres a single fastener', () => {
+    expect(spread(0, 38, 1, 20)).toEqual([19]);
   });
 });

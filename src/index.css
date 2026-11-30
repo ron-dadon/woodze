@@ -990,12 +990,15 @@ select {
 .cs-shape {
   position: relative;
   min-width: 120px;
-  padding: 0 52px; /* room for the v labels (left) and the width (right) */
+  padding: 0 110px; /* room for the across-face text (left) and the width (right) */
   box-sizing: content-box;
 }
 .cs-labels-u {
-  position: relative;
   height: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--assist-text);
+  white-space: nowrap;
 }
 .cs-face-row {
   position: relative;
@@ -1017,29 +1020,14 @@ select {
   border: 2px solid #fff;
   transform: translate(-50%, -50%);
 }
-.cs-label {
-  position: absolute;
-  top: 0;
-  display: flex;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--assist-text);
-  white-space: nowrap;
-}
 .cs-labels-v {
   position: absolute;
-  right: 100%;
-  top: 0;
-  bottom: 0;
-  width: 52px;
-}
-.cs-vlabel {
-  position: absolute;
-  right: 6px;
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
-  align-items: center;
-  font-family: var(--font-mono);
+  flex-direction: column;
+  align-items: flex-end;
   font-size: 12px;
   color: var(--assist-text);
   white-space: nowrap;
