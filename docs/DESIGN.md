@@ -123,17 +123,22 @@ JointFeatures {
 | Type | Family | Applies when | Defaults | Geometry |
 |---|---|---|---|---|
 | Butt + glue | fastener | any face contact | — | none (glue line) |
-| Screws | fastener | face contact | count = clamp(round(len/150)+1, 2, 8), inset 25 mm, length = next standard ≥ tA + ⅔·tB, Ø4 mm | cylinders through A into B, evenly spaced along the contact's long axis; optional manual offsets |
-| Nails | fastener | face contact | like screws, Ø2.8, spacing 100 | thin cylinders |
+| Screws | fastener | face contact, and A ≤ 115 mm deep along the joint (longest screw 140 mm − 25 mm bite) | count = clamp(round(len/150)+1, 2, 8), inset 25 mm, length = next standard ≥ tA + ⅔·tB, Ø4 mm | cylinders through A into B, evenly spaced along the contact's long axis; optional manual offsets |
+| Nails | fastener | face contact, and A ≤ 80 mm deep (longest nail 100 mm − 20 mm bite) | like screws, Ø2.8, spacing 100 | thin cylinders |
 | Pocket screws | fastener | B's contact face is an end/edge | 2 per joint, 32 mm | angled cylinders (15°) from B into A |
 | Dowels | fastener | face contact | Ø8 × 40, 2+ | cylinders half in each part |
 | Dado / Groove / Rabbet | housing | contact, B's footprint inside A's face | depth = ⅓ of A's thickness along the normal | A: cut = footprint × depth; B: add = same box (B gets longer by depth — reported in cut list) |
-| Mortise & tenon | housing | B's contact face is its end face | tenon thickness = ⅓ B, shoulders 6–10 mm, length = ⅔ A depth | A: mortise cut; B: tenon add |
+| Mortise & tenon | housing | B is a board and meets A with its end face | tenon thickness = ⅓ B, shoulders 6–10 mm, length = ⅔ A depth | A: mortise cut; B: tenon add |
 | Half lap | lap | boards stacked face-to-face *or* crossing (volume overlap) | depth = ½ | stacked: B moves into A by min(tA,tB); intersection split at mid-plane: A loses the +n half, B the −n half |
 
 The groove vs dado vs rabbet label is chosen automatically from geometry (along
 A's grain = groove, across = dado, at A's edge = rabbet) but the user can pick
 any housing variant.
+
+Through-fasteners (screws, nails) go *through* A into B, head on A's outer face,
+so A must be shallow enough along the joint to drive through. Two sheets meeting
+edge to edge, or boards meeting end to end, fail that rule; the suggested method
+is then the first that applies of screws → dowels → pocket screws → glue.
 
 Joints are re-evaluated every render from the **current** part positions, so if
 a part is moved away, the joint is flagged **broken** (red in the joint list)

@@ -16,7 +16,7 @@ import {
   rotationFromEulerDeg,
   type NewPartSpec,
 } from './project';
-import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap } from './joints';
+import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap, suggestedJointType } from './joints';
 import { snapDelta } from './snapping';
 import { computeCutList } from './cutlist';
 import { parseProjectFile, serializeProject } from './fileFormat';
@@ -364,7 +364,7 @@ describe('geometry', () => {
 });
 
 describe('fastener placement', () => {
-  it('screws in an end-to-end joint reach into B', () => {
+  it('no screws or nails when A is too deep to drive through (board end to end)', () => {
     let p = createProject();
     let r = place(p, board(900), [0, 19, 0]);
     p = r.p;
@@ -372,13 +372,49 @@ describe('fastener placement', () => {
     r = place(p, board(900), [900, 19, 0]);
     p = r.p;
     const ctx = contextFor(p, p.rootId, { path: [a] }, { path: [r.id] })!;
+    expect(JOINT_SPECS.screws.applicable(ctx)).toMatch(/900 mm deep/);
+    expect(JOINT_SPECS.nails.applicable(ctx)).not.toBeNull();
+    expect(JOINT_SPECS.dowels.applicable(ctx)).toBeNull();
+    expect(suggestedJointType(ctx)).toBe('dowels');
+  });
+
+  it('two sheets edge to edge: dowels or pocket screws, not screws / nails / tenons', () => {
+    // the reported case: two 400 × 300 × 18 tops meeting end to end
+    let p = createProject();
+    let r = place(p, panel(400, 300), [0, 459, 0]);
+    p = r.p;
+    const a = r.id;
+    r = place(p, panel(400, 300), [400, 459, 0]);
+    p = r.p;
+    const ctx = contextFor(p, p.rootId, { path: [a] }, { path: [r.id] })!;
+    expect(ctx.contact).not.toBeNull();
+    const ok = applicableJoints(ctx)
+      .filter((x) => !x.reason)
+      .map((x) => x.type);
+    expect(ok).toEqual(expect.arrayContaining(['dowels', 'pocket', 'butt']));
+    expect(ok).not.toContain('screws');
+    expect(ok).not.toContain('nails');
+    expect(ok).not.toContain('mortise');
+    expect(suggestedJointType(ctx)).toBe('dowels');
+  });
+
+  it('screws still offered through a thin part, head on its outer face', () => {
+    // 18 mm top lying on a 2x4 edge
+    let p = createProject();
+    let r = place(p, panel(600, 300), [0, 98, 0]);
+    p = r.p;
+    const top = r.id;
+    r = place(p, board(600, 89, 38), [0, 44.5, 0], [90, 0, 0]);
+    p = r.p;
+    const ctx = contextFor(p, p.rootId, { path: [top] }, { path: [r.id] })!;
+    expect(JOINT_SPECS.screws.applicable(ctx)).toBeNull();
+    expect(suggestedJointType(ctx)).toBe('screws');
     const params = JOINT_SPECS.screws.defaults(ctx);
-    expect(params.length).toBeLessThanOrEqual(140);
     const res = JOINT_SPECS.screws.compute(ctx, params);
     if (!res.ok) throw new Error(res.reason);
     for (const f of res.features.fasteners!) {
-      expect(f.end[0]).toBeGreaterThan(450); // past the contact plane, inside B
-      expect(f.start[0]).toBeLessThan(450);
+      expect(f.start[1]).toBeCloseTo(9); // top face of the 18 mm sheet (A frame)
+      expect(f.end[1]).toBeLessThan(-9); // reaches into the board below
     }
   });
 });

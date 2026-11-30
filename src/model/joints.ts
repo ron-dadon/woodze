@@ -217,16 +217,38 @@ const fastenerFields: ParamField[] = [
   },
 ];
 
-function throughFasteners(kind: FastenerKind) {
-  return (ctx: JointContext, p: JointParams): ComputeResult => {
+/**
+ * Screws and nails are driven *through* A into B, so A must be shallow enough
+ * along the contact normal for the longest stock fastener to cross it and still
+ * bite into B. Joining two sheet edges, or board ends, fails this: there is
+ * 400 mm of plywood between the head and the joint.
+ */
+const DRIVE = {
+  screw: { max: SCREW_LENGTHS[SCREW_LENGTHS.length - 1], bite: 25, noun: 'screw' },
+  nail: { max: NAIL_LENGTHS[NAIL_LENGTHS.length - 1], bite: 20, noun: 'nail' },
+} as const;
+
+function drivable(kind: 'screw' | 'nail') {
+  return (ctx: JointContext): string | null => {
     const r = needContact(ctx);
+    if (r) return r;
+    const depth = ctx.sizeA[ctx.contact!.axis];
+    const d = DRIVE[kind];
+    if (depth > d.max - d.bite)
+      return `A is ${Math.round(depth)} mm deep at this joint — no ${d.noun} can go through it. Use dowels or pocket screws.`;
+    return null;
+  };
+}
+
+function throughFasteners(kind: 'screw' | 'nail') {
+  return (ctx: JointContext, p: JointParams): ComputeResult => {
+    const r = drivable(kind)(ctx);
     if (r) return { ok: false, reason: r };
     const c = ctx.contact!;
     const len = num(p, 'length', 50);
     const dia = num(p, 'diameter', 4);
-    // head sits on A's outer face, or (for thick / end-grain A) countersunk so the
-    // screw still bites into B
-    const inA = Math.min(ctx.sizeA[c.axis], len * 0.6);
+    // head sits on A's outer face; the rest goes into B
+    const inA = ctx.sizeA[c.axis];
     const fasteners = layout(c, p).map((pt) => {
       const start = along(pt, c.axis, -c.sign * inA);
       return { kind, start, end: along(start, c.axis, c.sign * len), diameter: dia, length: len };
@@ -254,10 +276,10 @@ const screws: JointSpec = {
   label: 'Screws',
   family: 'fastener',
   description: 'Wood screws driven through part A into part B.',
-  applicable: needContact,
+  applicable: drivable('screw'),
   defaults: (ctx) => {
     const c = ctx.contact!;
-    const tA = Math.min(ctx.sizeA[c.axis], 90);
+    const tA = ctx.sizeA[c.axis];
     return {
       count: defaultCount(c, 150),
       rows: defaultRows(c),
@@ -276,10 +298,10 @@ const nails: JointSpec = {
   label: 'Nails / brads',
   family: 'fastener',
   description: 'Nails through part A into part B. Quick, best combined with glue.',
-  applicable: needContact,
+  applicable: drivable('nail'),
   defaults: (ctx) => {
     const c = ctx.contact!;
-    const tA = Math.min(ctx.sizeA[c.axis], 40);
+    const tA = ctx.sizeA[c.axis];
     return {
       count: defaultCount(c, 100),
       rows: defaultRows(c),
@@ -418,6 +440,7 @@ const mortise: JointSpec = {
     const r = needContact(ctx);
     if (r) return r;
     const c = ctx.contact!;
+    if (ctx.defB.partType !== 'board') return 'Tenons are cut on boards, not sheet goods. Use dowels for sheets.';
     if (bAxisAlong(ctx, c.axis) !== 0) return "B must meet A with its end (B's length pointing into A).";
     const others = [0, 1, 2].filter((i) => i !== c.axis);
     for (const i of others) if (ext(c.rect, i) < ext(ctx.bInA, i) - 1) return "B's end must sit fully on A's face.";
@@ -627,6 +650,8 @@ export function applicableJoints(ctx: JointContext): { type: JointType; reason: 
 
 export function suggestedJointType(ctx: JointContext): JointType {
   if (!ctx.contact && ctx.overlap && !halflap.applicable(ctx)) return 'halflap';
+  // first applicable of: screws (simplest), dowels (edge-to-edge, ends), pocket screws, glue
+  for (const t of ['screws', 'dowels', 'pocket', 'butt'] as const) if (!JOINT_SPECS[t].applicable(ctx)) return t;
   return 'screws';
 }
 
@@ -651,10 +676,10 @@ export function fastenerBite(ctx: JointContext, p: JointParams): BiteCheck | nul
   const c = ctx.contact;
   if (!c) return null;
   const len = num(p, 'length', 50);
-  const inA = Math.min(ctx.sizeA[c.axis], len * 0.6);
-  const bite = len - inA;
+  const bite = len - ctx.sizeA[c.axis];
   const depthB = bDepth(ctx);
   const mm = (v: number) => `${Math.round(v)} mm`;
+  if (bite <= 0) return { level: 'bad', text: `Too short: it doesn't reach B (A is ${mm(ctx.sizeA[c.axis])} deep).` };
   if (bite >= depthB - 1) return { level: 'bad', text: `Pokes through B (B is ${mm(depthB)} deep). Use a shorter one.` };
   if (bite < Math.min(15, depthB * 0.4)) return { level: 'warn', text: `Weak bite: only ${mm(bite)} into B.` };
   return { level: 'ok', text: `Good bite: ${mm(bite)} into B, clear of its far side.` };

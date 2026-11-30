@@ -142,3 +142,31 @@ Bugs found while verifying (built-in browser, 1194×834, 768×1024, 375×812):
    until a full reload → the binding effect now re-runs on hot reload.
 
 State: 34 unit tests green, typecheck clean, production build OK.
+
+---
+
+## Session 2 — 2026-11-30 (19:53 IST): joint rule fix from user feedback
+
+**Report**: joining two sheet tops edge to edge offered (and suggested) screws,
+which can't be driven — the screw would have to cross 400 mm of plywood.
+
+**Cause**: screws/nails were allowed for *any* face contact. Earlier I had
+patched end-to-end screws by "countersinking" them deep into A, which hid the
+real problem instead of rejecting the joint.
+
+**Fix** (`src/model/joints.ts`):
+* Screws / nails are only offered when A is shallow enough along the joint for
+  the longest stock fastener to cross it and still bite into B (screws: A ≤
+  115 mm; nails: A ≤ 80 mm). Otherwise they appear under "Not possible" with the
+  reason and a pointer to dowels / pocket screws.
+* Screw heads now sit on A's outer face (no more countersink hack); the bite
+  check also flags a screw too short to reach B.
+* Mortise & tenon is only offered when B is a board (not sheet goods).
+* "Suggested" is now the first applicable of screws → dowels → pocket screws →
+  glue, so the sheet edge case suggests dowels.
+* Existing joints that break the new rule show as broken in the joint list.
+
+Tests: replaced the old countersink test with three — board end-to-end, the
+reported sheet edge-to-edge case, and a normal top-on-apron screw joint (still
+allowed, head on the top face). 36 tests green. Checked in the browser on the
+example stools: Pocket screws / Dowels (suggested) / Butt + glue only.
