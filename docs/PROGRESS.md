@@ -207,3 +207,29 @@ Chrome while drag & drop worked. In Chrome the click reached the input and a
 picked file imported fine, so no code change. Cause: the tab was one the
 Claude-in-Chrome extension controls, which suppresses the native file dialog.
 In a normal tab Import works (confirmed by the user).
+
+## Session 4 — 2026-11-30 (evening, IST) — frame snapping
+
+**Report**: building a rectangular frame from four 2x2s (two long, two short
+rails), the short rail would not snap into the corner on the long board.
+
+* **Reproduced** with a probe over `snapDelta` (rail near the corner, snap
+  thresholds 8 / 20 / 40 / 80 mm). Two bugs:
+  1. Face snaps treated boxes within the threshold as overlapping. The rail
+     face-snapped in x against the *back* board's end and in z against the
+     *front* board's side → it landed just past the ends (x = −38 mm),
+     touching each long board only at a corner. The old guard only caught two
+     face snaps against the *same* box.
+  2. Zoomed out, 14 px ≈ 40–80 mm, wider than a 38 mm rail, and face priority
+     beats a closer edge snap → the rail leapt across.
+* **Fix** (`src/model/snapping.ts`): after picking per axis, every face snap
+  must leave real overlap (> 0.5 mm) with its target on both other axes;
+  failing ones are dropped farthest-first and the axis falls back to its next
+  candidate. Snap distance capped at 40 % of the moving piece's thinnest side.
+* **Tests**: frame corner lands flush from several offsets at all thresholds;
+  no face snap ever leaves edge/corner-only contact; zoomed-out cap. Old
+  corner test updated (snapping x alone there left the boards 8 mm apart in z,
+  i.e. not touching — now correctly refused). 43 tests pass.
+* **Verified in the browser** (top view, real drags, deliberately a few px
+  off): both rails landed exactly at x −450..−412 / 412..450, z 38..438,
+  flush with front and back; panel shows "Touching 2 parts".

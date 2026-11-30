@@ -30,10 +30,26 @@ interface Candidate {
   kind: SnapKind;
   value: number;
   target?: Box3;
+  /** index of the moving box the candidate aligns (face snaps are checked with it) */
+  mi: number;
 }
+
+/** Minimum real overlap (mm) for two boxes to count as sharing a face. */
+const CONTACT_EPS = 0.5;
+
+/**
+ * Never let a snap jump further than this fraction of the moving piece's
+ * thinnest side: zoomed out, 14 px can exceed a 2x2's whole width and the
+ * piece would leap to the far side of a board.
+ */
+const MAX_SNAP_FRACTION = 0.4;
 
 function near(a: Box3, b: Box3, axis: number, margin: number) {
   return a.min[axis] < b.max[axis] + margin && a.max[axis] > b.min[axis] - margin;
+}
+
+function overlapLen(a: Box3, b: Box3, axis: number, shift: number) {
+  return Math.min(a.max[axis] + shift, b.max[axis]) - Math.max(a.min[axis] + shift, b.min[axis]);
 }
 
 export function snapDelta(
@@ -46,60 +62,65 @@ export function snapDelta(
   const guides: SnapGuide[] = [];
   const all = unionBoxes(moving);
   if (!all) return { delta, guides };
-  const t = opts.threshold;
+  const thinnest = Math.min(...moving.map((m) => Math.min(m.max[0] - m.min[0], m.max[1] - m.min[1], m.max[2] - m.min[2])));
+  const t = Math.min(opts.threshold, Math.max(1, thinnest * MAX_SNAP_FRACTION));
 
-  const perAxis: (Candidate[] | null)[] = [null, null, null];
+  const perAxis: Candidate[][] = [[], [], []];
   for (const axis of [0, 1, 2] as const) {
-    if (!free[axis]) continue;
+    if (!free[axis] || !opts.enabled) continue;
     const others2 = [0, 1, 2].filter((i) => i !== axis);
     const cands: Candidate[] = [];
-    if (opts.enabled) {
-      for (const m of moving) {
-        for (const o of others) {
-          const overlapsBoth = others2.every((j) => near(m, o, j, t));
-          const overlapsOne = others2.some((j) => near(m, o, j, t));
-          if (overlapsBoth) {
-            cands.push({ delta: o.max[axis] - m.min[axis], kind: 'face', value: o.max[axis], target: o });
-            cands.push({ delta: o.min[axis] - m.max[axis], kind: 'face', value: o.min[axis], target: o });
-          }
-          if (overlapsOne) {
-            cands.push({ delta: o.min[axis] - m.min[axis], kind: 'edge', value: o.min[axis], target: o });
-            cands.push({ delta: o.max[axis] - m.max[axis], kind: 'edge', value: o.max[axis], target: o });
-            const oc = (o.min[axis] + o.max[axis]) / 2;
-            const mc = (m.min[axis] + m.max[axis]) / 2;
-            cands.push({ delta: oc - mc, kind: 'center', value: oc, target: o });
-          }
+    moving.forEach((m, mi) => {
+      for (const o of others) {
+        const overlapsBoth = others2.every((j) => near(m, o, j, t));
+        const overlapsOne = others2.some((j) => near(m, o, j, t));
+        if (overlapsBoth) {
+          cands.push({ delta: o.max[axis] - m.min[axis], kind: 'face', value: o.max[axis], target: o, mi });
+          cands.push({ delta: o.min[axis] - m.max[axis], kind: 'face', value: o.min[axis], target: o, mi });
+        }
+        if (overlapsOne) {
+          cands.push({ delta: o.min[axis] - m.min[axis], kind: 'edge', value: o.min[axis], target: o, mi });
+          cands.push({ delta: o.max[axis] - m.max[axis], kind: 'edge', value: o.max[axis], target: o, mi });
+          const oc = (o.min[axis] + o.max[axis]) / 2;
+          const mc = (m.min[axis] + m.max[axis]) / 2;
+          cands.push({ delta: oc - mc, kind: 'center', value: oc, target: o, mi });
         }
       }
-      if (opts.floor && axis === 1) cands.push({ delta: -all.min[1], kind: 'floor', value: 0 });
-    }
+    });
+    if (opts.floor && axis === 1) cands.push({ delta: -all.min[1], kind: 'floor', value: 0, mi: -1 });
     const ok = cands.filter((c) => Math.abs(c.delta) <= t);
     ok.sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind] || Math.abs(a.delta) - Math.abs(b.delta));
     perAxis[axis] = ok;
   }
 
-  // Two face snaps against the same box on different axes would leave the parts
-  // touching corner-to-corner (only along an edge). Keep the closer one; the
-  // other axis falls back to edge / centre alignment.
-  const best = perAxis.map((c) => c?.[0]);
-  for (const a of [0, 1, 2]) {
-    for (const b of [0, 1, 2]) {
-      if (a >= b) continue;
-      const ca = best[a];
-      const cb = best[b];
-      if (ca?.kind === 'face' && cb?.kind === 'face' && ca.target === cb.target) {
-        const drop = Math.abs(ca.delta) <= Math.abs(cb.delta) ? b : a;
-        best[drop] = perAxis[drop]!.find((c) => !(c.kind === 'face' && c.target === ca.target));
-      }
+  // Pick the best candidate per axis, then make sure every face snap is a real
+  // face contact once all axes are applied: the two boxes must still overlap on
+  // both other axes. A face snap that only leaves the parts touching along an
+  // edge or a corner (e.g. a rail snapped past the end of the board it should
+  // butt against) is dropped, farthest first, and that axis falls back to its
+  // next candidate (edge / centre alignment).
+  const idx = [0, 0, 0];
+  const pick = (a: number) => perAxis[a][idx[a]];
+  const shiftOf = (a: number) => pick(a)?.delta ?? 0;
+  for (let guard = 0; guard < 64; guard++) {
+    let worst = -1;
+    for (const a of [0, 1, 2]) {
+      const c = pick(a);
+      if (c?.kind !== 'face') continue;
+      const m = moving[c.mi];
+      const touching = [0, 1, 2].filter((j) => j !== a).every((j) => overlapLen(m, c.target!, j, shiftOf(j)) > CONTACT_EPS);
+      if (!touching && (worst < 0 || Math.abs(c.delta) > Math.abs(pick(worst)!.delta))) worst = a;
     }
+    if (worst < 0) break;
+    idx[worst]++;
   }
 
   for (const axis of [0, 1, 2] as const) {
     if (!free[axis]) continue;
-    const pick = best[axis];
-    if (pick) {
-      delta[axis] = pick.delta;
-      guides.push({ axis, value: pick.value, kind: pick.kind, target: pick.target });
+    const c = pick(axis);
+    if (c) {
+      delta[axis] = c.delta;
+      guides.push({ axis, value: c.value, kind: c.kind, target: c.target });
     } else if (opts.grid > 0) {
       const g = opts.grid;
       delta[axis] = Math.round(all.min[axis] / g) * g - all.min[axis];

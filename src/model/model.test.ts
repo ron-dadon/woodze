@@ -441,9 +441,68 @@ describe('snapping corner case', () => {
     const other = [{ min: [0, 0, 0], max: [438, 38, 38] }] as never;
     const moving = [{ min: [443, 0, 46], max: [881, 38, 84] }] as never;
     const r = snapDelta(moving, other, [true, false, true], opts);
-    const faces = r.guides.filter((g) => g.kind === 'face');
-    expect(faces).toHaveLength(1);
+    // snapping both would leave the boards touching only along an edge; snapping
+    // x alone would leave them 8 mm apart in z (no contact at all) - so neither
+    expect(r.guides.filter((g) => g.kind === 'face')).toHaveLength(0);
+    expect(r.delta[2]).toBeCloseTo(0);
+  });
+
+  it('snaps end to end once the boards overlap sideways', () => {
+    const opts = { threshold: 12, floor: false, grid: 0, enabled: true };
+    const other = [{ min: [0, 0, 0], max: [438, 38, 38] }] as never;
+    const moving = [{ min: [443, 0, 6], max: [881, 38, 44] }] as never;
+    const r = snapDelta(moving, other, [true, false, true], opts);
     expect(r.delta[0]).toBeCloseTo(-5); // end to end
-    expect(r.delta[2]).toBeCloseTo(0); // z falls back: no face snap there
+    expect(r.delta[2]).toBeCloseTo(-6); // flush sides
+  });
+});
+
+describe('snapping a rectangular frame (2x2 rails between two long boards)', () => {
+  const box = (x0: number, z0: number, x1: number, z1: number) => ({ min: [x0, 0, z0], max: [x1, 38, z1] }) as never;
+  // long boards along x, the far one already in place; a short rail already at the right end
+  const front = box(0, 0, 900, 38);
+  const back = box(0, 438, 900, 476);
+  const rightRail = box(862, 38, 900, 438);
+  const others = [front, back, rightRail];
+  const rail = (dx: number, dz: number) => [box(dx, 38 + dz, 38 + dx, 438 + dz)];
+  const snapAt = (dx: number, dz: number, threshold: number) =>
+    snapDelta(rail(dx, dz), others, [true, false, true], { threshold, floor: true, grid: 5, enabled: true });
+
+  it.each([8, 20, 40, 80])('lands the rail flush in the left corner (threshold %i mm)', (t) => {
+    for (const [dx, dz] of [
+      [5, 5],
+      [-4, 3],
+      [6, -6],
+    ]) {
+      const r = snapAt(dx, dz, t);
+      expect(dx + r.delta[0]).toBeCloseTo(0);
+      expect(dz + r.delta[2]).toBeCloseTo(0);
+    }
+  });
+
+  it('never snaps the rail past the board ends, touching only at corners', () => {
+    for (const t of [8, 20, 40, 80, 200]) {
+      for (const dx of [-40, -20, -10, 0, 10, 20]) {
+        for (const dz of [-10, 0, 10]) {
+          const r = snapAt(dx, dz, t);
+          for (const g of r.guides.filter((g) => g.kind === 'face')) {
+            // a face snap must leave real overlap with its target on both other axes
+            const x0 = dx + r.delta[0];
+            const z0 = 38 + dz + r.delta[2];
+            const m = { min: [x0, 0, z0], max: [x0 + 38, 38, z0 + 400] };
+            const o = g.target!;
+            for (const j of [0, 1, 2].filter((j) => j !== g.axis)) {
+              expect(Math.min(m.max[j], o.max[j]) - Math.max(m.min[j], o.min[j])).toBeGreaterThan(0.5);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('caps the snap distance when zoomed out so a 38 mm rail cannot leap across a board', () => {
+    // 30 mm off in x with a huge screen threshold: no snap in x (cap = 40% of 38 mm)
+    const r = snapAt(30, 0, 200);
+    expect(r.guides.find((g) => g.axis === 0)).toBeUndefined();
   });
 });

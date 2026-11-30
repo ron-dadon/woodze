@@ -94,13 +94,19 @@ enables half-lap on crossing boards.
 * Every frame, candidate translation is snapped **per world axis inside the drag
   plane** against all other leaf boxes' world AABBs (+ the floor):
   priority 1 face-to-face (`b.min = o.max`, `b.max = o.min`), priority 2 flush
-  edges (`min=min`, `max=max`), priority 3 centres. Face snaps only count when the
-  boxes overlap (± threshold) on the other two axes. Threshold is screen-space
+  edges (`min=min`, `max=max`), priority 3 centres. Threshold is screen-space
   (~14 px converted to world units at the grab distance), so it feels the same
-  at any zoom. Shown as highlighted snap guides.
-* Two face snaps against the same box on different axes are never combined
-  (that would leave parts touching corner-to-corner); the closer one wins and
-  the other axis falls back to flush-edge / centre alignment.
+  at any zoom, but capped at 40 % of the moving piece's thinnest side: zoomed
+  out, 14 px can exceed a 2x2's whole width and the piece would leap to the far
+  side of a board. Shown as highlighted snap guides.
+* **Real contact rule**: once every axis has its pick, each face snap is
+  checked against the final position — the two boxes must still overlap
+  (> 0.5 mm) on both other axes. A face snap that would leave the parts
+  touching only along an edge or a corner (or not at all) is dropped, farthest
+  first, and that axis falls back to its next candidate (flush edge / centre).
+  This covers both the same-box case (two face snaps against one box) and the
+  frame case (a rail between two long boards snapping *past* their ends,
+  touching each only at a corner). Session 4, after user report.
 * Snapping can be turned off (toolbar magnet toggle) and a grid step (default
   10 mm) is applied when no snap is found.
 * Rotation: big ±90° buttons around X/Y/Z, plus numeric fields.
