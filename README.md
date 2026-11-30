@@ -1,32 +1,52 @@
-# React + TypeScript + Vite
+# Woodler
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Browser-based 3D designer for wood projects. Pure frontend — no backend, projects
+live in your browser (IndexedDB) and can be exported / imported as `.woodler.json`
+files. Tablet & touch friendly.
 
-Currently, two official plugins are available:
+## What you can do
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+* **Add parts** — dimensional lumber (2x2, 2x4, 4x4…, real dressed sizes),
+  1x boards, plywood / MDF panels, or custom sizes. Units: mm or inches
+  (inputs accept `3 1/2"`, `89mm`, `8.9cm`, `2'`).
+* **Move with snapping** — drag a piece by a face: grab the top to slide on the
+  floor, grab a side to move along that side. It snaps face-to-face, to flush
+  edges, to centres and to the floor.
+* **Join** — select two touching pieces → Join. Only joints that make sense for
+  the contact are offered: screws, nails, pocket screws, dowels, butt + glue,
+  dado, groove, rabbet, mortise & tenon, half lap. Each has editable parameters
+  with sensible defaults, and a live preview. Housed joints really cut the wood
+  (CSG); X-ray mode shows fasteners and hidden tenons.
+* **Components** — turn a selection into a reusable component. Copies share
+  the definition: double-tap one to edit it and every copy updates. Components
+  can be nested and joined to parts or other components (their parts' faces are
+  joinable). Explode turns one back into parts.
+* **Cut list** — parts grouped with quantities, lengths include tenons / dado
+  inserts, plus hardware counts. Download as CSV.
+* **Projects** — autosaved locally, project browser, export / import files.
+* Undo / redo for everything.
 
-## React Compiler
+Shortcuts (keyboard optional): `Ctrl/Cmd+Z` undo, `Ctrl+Shift+Z` / `Ctrl+Y` redo,
+`Ctrl+D` duplicate, `Ctrl+A` select all, `Del` delete, `R` rotate (Shift+R about X),
+`J` join, `Enter` edit component, `Esc` cancel / back.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Develop
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests (vitest)
+npm run build      # typecheck + production build into dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+To try on a tablet on the same network: `npm run dev -- --host` and open the
+printed LAN URL.
+
+`dist/` is static (relative asset paths) — host it anywhere (GitHub Pages,
+Netlify, S3…).
+
+## Docs
+
+* [docs/PLAN.md](docs/PLAN.md) — requirements → features, milestones, out of scope
+* [docs/DESIGN.md](docs/DESIGN.md) — stack choices, data model, geometry, snapping, joints, persistence, file format
+* [docs/PROGRESS.md](docs/PROGRESS.md) — session log: what was done, when and why

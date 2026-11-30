@@ -362,3 +362,23 @@ describe('geometry', () => {
     expect(centeredBox([2, 4, 6])).toEqual({ min: [-1, -2, -3], max: [1, 2, 3] });
   });
 });
+
+describe('fastener placement', () => {
+  it('screws in an end-to-end joint reach into B', () => {
+    let p = createProject();
+    let r = place(p, board(900), [0, 19, 0]);
+    p = r.p;
+    const a = r.id;
+    r = place(p, board(900), [900, 19, 0]);
+    p = r.p;
+    const ctx = contextFor(p, p.rootId, { path: [a] }, { path: [r.id] })!;
+    const params = JOINT_SPECS.screws.defaults(ctx);
+    expect(params.length).toBeLessThanOrEqual(140);
+    const res = JOINT_SPECS.screws.compute(ctx, params);
+    if (!res.ok) throw new Error(res.reason);
+    for (const f of res.features.fasteners!) {
+      expect(f.end[0]).toBeGreaterThan(450); // past the contact plane, inside B
+      expect(f.start[0]).toBeLessThan(450);
+    }
+  });
+});

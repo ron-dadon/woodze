@@ -1,0 +1,93 @@
+/**
+ * Join workflow helpers shared by the Join dialog, the viewport preview and tests.
+ */
+import { Matrix3, Vector3 } from 'three';
+import type { JointType, PartRef, Project, Vec3 } from '../model/types';
+import { getAssembly, leavesOfInstance } from '../model/geometry';
+import { applicableJoints, contextFor, JOINT_SPECS, makeContext, shouldSwap, suggestedJointType, type JointContext } from '../model/joints';
+import { addJoint, translateInstance, updateJoint } from '../model/project';
+import type { JoinRequest } from '../store/useStore';
+
+export interface CandidatePair {
+  a: PartRef;
+  b: PartRef;
+  label: string;
+  score: number;
+}
+
+/** All leaf-part pairs between two context-level instances that touch or cross. */
+export function candidatePairs(project: Project, asmId: string, instA: string, instB: string): CandidatePair[] {
+  const la = leavesOfInstance(project, asmId, instA);
+  const lb = leavesOfInstance(project, asmId, instB);
+  const out: CandidatePair[] = [];
+  for (const x of la)
+    for (const y of lb) {
+      const ctx = makeContext(x.def, x.matrix, y.def, y.matrix);
+      if (!ctx.aligned) continue;
+      const score = ctx.contact ? ctx.contact.area : ctx.overlap ? 1 : 0;
+      if (!score) continue;
+      let a: PartRef = { path: x.path };
+      let b: PartRef = { path: y.path };
+      let names = [x.def.name, y.def.name];
+      if (shouldSwap(ctx)) {
+        [a, b] = [b, a];
+        names = [names[1], names[0]];
+      }
+      out.push({ a, b, label: `${names[0]} ↔ ${names[1]}`, score });
+    }
+  return out.sort((p, q) => q.score - p.score);
+}
+
+/** Build a new join request for two selected instances (null if they don't touch). */
+export function newJoinRequest(project: Project, asmId: string, instA: string, instB: string): JoinRequest | null {
+  const pair = candidatePairs(project, asmId, instA, instB)[0];
+  if (!pair) return null;
+  const ctx = contextFor(project, asmId, pair.a, pair.b)!;
+  const type = suggestedJointType(ctx);
+  return { instA, instB, a: pair.a, b: pair.b, type, params: JOINT_SPECS[type].defaults(ctx) };
+}
+
+export function requestContext(project: Project, asmId: string, req: Pick<JoinRequest, 'a' | 'b'>): JointContext | null {
+  return contextFor(project, asmId, req.a, req.b);
+}
+
+export function jointOptions(ctx: JointContext) {
+  return applicableJoints(ctx);
+}
+
+/** Translation of B's top instance (assembly frame) required by the joint when created (half lap). */
+function creationMove(project: Project, asmId: string, req: JoinRequest): Vec3 | null {
+  if (req.jointId) return null;
+  const ctx = contextFor(project, asmId, req.a, req.b);
+  const spec = JOINT_SPECS[req.type];
+  if (!ctx || !spec.moveB) return null;
+  const m = spec.moveB(ctx, req.params);
+  if (!m) return null;
+  const v = new Vector3(...m).applyMatrix3(new Matrix3().setFromMatrix4(ctx.aMatrix));
+  return [v.x, v.y, v.z];
+}
+
+/** Apply a join request to a project (create or update the joint). */
+export function applyJoinRequest(project: Project, asmId: string, req: JoinRequest): Project {
+  if (req.jointId) {
+    return updateJoint(project, asmId, req.jointId, { type: req.type, a: req.a, b: req.b, params: req.params });
+  }
+  let p = project;
+  const mv = creationMove(p, asmId, req);
+  if (mv) p = translateInstance(p, asmId, req.b.path[0], mv);
+  return addJoint(p, asmId, req.type, req.a, req.b, req.params).project;
+}
+
+export function swapRequest(project: Project, asmId: string, req: JoinRequest, keepType = true): JoinRequest {
+  const swapped = { ...req, a: req.b, b: req.a };
+  const ctx = contextFor(project, asmId, swapped.a, swapped.b);
+  if (!ctx) return swapped;
+  const type: JointType = keepType && !JOINT_SPECS[req.type].applicable(ctx) ? req.type : suggestedJointType(ctx);
+  return { ...swapped, type, params: JOINT_SPECS[type].defaults(ctx) };
+}
+
+export function instanceLabel(project: Project, asmId: string, id: string): string {
+  const inst = getAssembly(project, asmId).children.find((c) => c.id === id);
+  if (!inst) return '?';
+  return inst.name ?? project.definitions[inst.defId]?.name ?? '?';
+}

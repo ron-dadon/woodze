@@ -224,9 +224,11 @@ function throughFasteners(kind: FastenerKind) {
     const c = ctx.contact!;
     const len = num(p, 'length', 50);
     const dia = num(p, 'diameter', 4);
-    const far = c.plane - c.sign * ctx.sizeA[c.axis];
+    // head sits on A's outer face, or (for thick / end-grain A) countersunk so the
+    // screw still bites into B
+    const inA = Math.min(ctx.sizeA[c.axis], len * 0.6);
     const fasteners = layout(c, p).map((pt) => {
-      const start = along(pt, c.axis, far - c.plane);
+      const start = along(pt, c.axis, -c.sign * inA);
       return { kind, start, end: along(start, c.axis, c.sign * len), diameter: dia, length: len };
     });
     return { ok: true, features: { fasteners } };
@@ -255,7 +257,7 @@ const screws: JointSpec = {
   applicable: needContact,
   defaults: (ctx) => {
     const c = ctx.contact!;
-    const tA = ctx.sizeA[c.axis];
+    const tA = Math.min(ctx.sizeA[c.axis], 90);
     return {
       count: defaultCount(c, 150),
       rows: defaultRows(c),
@@ -277,7 +279,7 @@ const nails: JointSpec = {
   applicable: needContact,
   defaults: (ctx) => {
     const c = ctx.contact!;
-    const tA = ctx.sizeA[c.axis];
+    const tA = Math.min(ctx.sizeA[c.axis], 40);
     return {
       count: defaultCount(c, 100),
       rows: defaultRows(c),
@@ -475,6 +477,8 @@ const halflap: JointSpec = {
     if (ctx.defA.partType !== 'board' || ctx.defB.partType !== 'board') return 'Half laps are for boards, not sheet panels.';
     if (ctx.overlap) return null;
     if (!ctx.contact) return 'Boards must cross each other or lie stacked face-to-face.';
+    if (ctx.contact.axis === 0 || bAxisAlong(ctx, ctx.contact.axis) === 0)
+      return 'Half laps join boards lying across each other, not end to end.';
     return null;
   },
   defaults: (ctx) => {

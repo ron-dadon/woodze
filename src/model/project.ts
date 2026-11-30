@@ -268,7 +268,11 @@ export function connectedInstances(project: Project, assemblyId: string, ids: st
   const stack = [...ids];
   while (stack.length) {
     const x = stack.pop()!;
-    for (const y of adj.get(x) ?? []) if (!seen.has(y)) (seen.add(y), stack.push(y));
+    for (const y of adj.get(x) ?? []) {
+      if (seen.has(y)) continue;
+      seen.add(y);
+      stack.push(y);
+    }
   }
   return [...seen];
 }
