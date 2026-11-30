@@ -201,3 +201,9 @@ asked: Shift-click should step ×10.
   Used for "Import file" and the drop zone (which now also says "or tap to
   choose one").
 * Verified: the label click reaches the input, and importing a file loads it.
+
+**Follow-up (2026-11-30 ~19:45 IST)**: user reported Import still did nothing in
+Chrome while drag & drop worked. In Chrome the click reached the input and a
+picked file imported fine, so no code change. Cause: the tab was one the
+Claude-in-Chrome extension controls, which suppresses the native file dialog.
+In a normal tab Import works (confirmed by the user).
