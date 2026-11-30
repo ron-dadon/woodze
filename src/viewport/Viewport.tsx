@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { GizmoHelper, Line, GizmoViewport, Grid, OrbitControls } from '@react-three/drei';
-import { Box3 as TBox3, Color, Quaternion, Vector3, type PerspectiveCamera } from 'three';
+import { Grid, Line, OrbitControls } from '@react-three/drei';
+import { Box3 as TBox3, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { useStore } from '../store/useStore';
+import { useStore, type ViewDir } from '../store/useStore';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
 import { onPartPointerDown, setInteractionEnv } from './interaction';
@@ -12,23 +12,31 @@ import { applyJoinRequest } from '../ui/joinLogic';
 import { resolveContext } from '../model/geometry';
 import type { SnapGuide } from '../model/snapping';
 import type { Box3 } from '../model/types';
+import { createWoodMaterial, updateWoodMaterial } from './woodMaterial';
 
-const SELECT_COLOR = new Color('#2f7cf6');
-const A_COLOR = new Color('#2f7cf6');
-const B_COLOR = new Color('#f08c00');
+/** Design tokens used inside the 3D scene (see index.css for the UI ones). */
+const VIEW = {
+  act: '#C2410C',
+  assist: '#1D63C9',
+  assistFill: '#8FB3E8',
+  ink: '#1F1C18',
+  viewport: '#E8E3DA',
+} as const;
+
+type Emphasis = 'idle' | 'hover' | 'selected' | 'a' | 'b';
 
 function PartMesh({
   leaf,
-  selected,
+  emphasis,
   dimmed,
   xray,
-  highlight,
+  onHover,
 }: {
   leaf: RenderLeaf;
-  selected: boolean;
+  emphasis: Emphasis;
   dimmed: boolean;
   xray: boolean;
-  highlight: Color | null;
+  onHover: (target: string | null) => void;
 }) {
   const { def } = leaf;
   const geometry = useMemo(
@@ -41,53 +49,72 @@ function PartMesh({
     for (let i = 0; i < a.count; i++) pts.push([a.getX(i), a.getY(i), a.getZ(i)]);
     return pts;
   }, [geometry]);
-  const mat = MATERIALS[def.material] ?? MATERIALS.pine;
   const { pos, quat } = useMemo(() => {
     const p = new Vector3();
     const q = new Quaternion();
     leaf.world.decompose(p, q, new Vector3());
     return { pos: p.toArray(), quat: q.toArray() as [number, number, number, number] };
   }, [leaf.world]);
-  const tint = highlight ?? (selected ? SELECT_COLOR : null);
-  const transparent = xray || dimmed;
+  const material = useMemo(() => createWoodMaterial(), []);
+  useEffect(() => () => material.dispose(), [material]);
+  const look = MATERIALS[def.material] ?? MATERIALS.pine;
+  const tint = emphasis === 'a' ? VIEW.act : emphasis === 'b' ? VIEW.assist : null;
+  updateWoodMaterial(material, look, { tint, tintAmt: 0.22, opacity: dimmed ? 0.18 : xray ? 0.35 : 1 });
+
+  // Foundations › Viewport states: hairline idle, 2px ink hover, orange selected
+  // (drawn through other parts), orange / blue for join A / B.
+  const edge =
+    emphasis === 'selected' || emphasis === 'a'
+      ? { color: VIEW.act, width: 3, through: true }
+      : emphasis === 'b'
+        ? { color: VIEW.assist, width: 3, through: true }
+        : emphasis === 'hover'
+          ? { color: VIEW.ink, width: 2, through: false }
+          : { color: dimmed ? '#A39B90' : look.edge, width: 1, through: false };
+
   return (
     <mesh
       geometry={geometry.mesh}
+      material={material}
       position={pos}
       quaternion={quat}
       onPointerDown={(e) => onPartPointerDown(e, leaf.target)}
+      onPointerOver={(e) => {
+        if (e.pointerType !== 'mouse') return;
+        e.stopPropagation();
+        onHover(leaf.target);
+      }}
+      onPointerOut={() => onHover(null)}
       userData={{ key: leaf.key, target: leaf.target }}
     >
-      <meshStandardMaterial
-        key={transparent ? 'transparent' : 'opaque'}
-        color={tint ? new Color(mat.color).lerp(tint, 0.3) : mat.color}
-        emissive={tint ?? '#000000'}
-        emissiveIntensity={tint ? 0.12 : 0}
-        roughness={0.75}
-        metalness={0}
-        transparent={transparent}
-        opacity={dimmed ? 0.18 : xray ? 0.35 : 1}
-        depthWrite={!transparent}
-        polygonOffset
-        polygonOffsetFactor={1}
-        polygonOffsetUnits={1}
-      />
       {edgePoints.length > 0 && (
         <Line
           points={edgePoints}
           segments
-          lineWidth={tint ? 1.6 : 1.1}
-          color={tint ? tint : dimmed ? '#9a9a9a' : '#5b4630'}
+          lineWidth={edge.width}
+          color={edge.color}
           transparent={dimmed}
-          opacity={dimmed ? 0.4 : 1}
+          opacity={dimmed ? 0.45 : 1}
+          raycast={() => null}
+        />
+      )}
+      {edgePoints.length > 0 && edge.through && (
+        // faint pass drawn through other parts so the selection is never lost
+        <Line
+          points={edgePoints}
+          segments
+          lineWidth={1.5}
+          color={edge.color}
+          transparent
+          opacity={0.35}
+          depthTest={false}
+          renderOrder={10}
           raycast={() => null}
         />
       )}
     </mesh>
   );
 }
-
-const FASTENER_COLORS = { screw: '#7d848e', nail: '#5f646b', pocket: '#7d848e', dowel: '#d8b47a' } as const;
 
 function FastenerMesh({ f }: { f: RenderFastener }) {
   const { start, end, diameter, kind } = f.fastener;
@@ -99,53 +126,58 @@ function FastenerMesh({ f }: { f: RenderFastener }) {
     const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir.normalize());
     return { position: s.clone().add(e).multiplyScalar(0.5), quaternion: q, length };
   }, [start, end, f.world]);
-  const head = kind === 'screw' || kind === 'pocket' || kind === 'nail';
+  const metal = kind !== 'dowel';
   return (
     <group position={position} quaternion={quaternion}>
       <mesh renderOrder={2}>
         <cylinderGeometry args={[diameter / 2, diameter / 2, length, 12]} />
-        <meshStandardMaterial color={FASTENER_COLORS[kind]} metalness={kind === 'dowel' ? 0 : 0.6} roughness={0.4} />
+        <meshBasicMaterial color={metal ? '#6B6760' : '#D9BF92'} />
       </mesh>
-      {head && (
-        <mesh position={[0, -length / 2 - 0.4, 0]}>
-          <cylinderGeometry args={[diameter * 1.0, diameter * 1.0, 0.8, 16]} />
-          <meshStandardMaterial color={FASTENER_COLORS[kind]} metalness={0.6} roughness={0.35} />
-        </mesh>
+      {metal && (
+        // design: ink dot with a white ring
+        <group position={[0, -length / 2 - 0.4, 0]}>
+          <mesh>
+            <cylinderGeometry args={[diameter * 1.45, diameter * 1.45, 0.5, 20]} />
+            <meshBasicMaterial color="#FFFFFF" />
+          </mesh>
+          <mesh position={[0, -0.1, 0]}>
+            <cylinderGeometry args={[diameter, diameter, 0.6, 20]} />
+            <meshBasicMaterial color={VIEW.ink} />
+          </mesh>
+        </group>
       )}
     </group>
   );
 }
 
-const GUIDE_COLORS: Record<SnapGuide['kind'], string> = {
-  face: '#e8590c',
-  floor: '#2b8a3e',
-  edge: '#1971c2',
-  center: '#9c36b5',
-  grid: '#868e96',
-};
-
-/** Thin rectangle on the snapped plane covering the moving box and its target. */
+/** Snap target: blue face fill + dashed landing guide (design: Foundations). */
 function GuideMesh({ guide, moving }: { guide: SnapGuide; moving: Box3 }) {
-  const boxes = guide.target ? [moving, guide.target] : [moving];
   const a = guide.axis;
-  const min = [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i])) - 20);
-  const max = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i])) + 20);
+  const boxes = guide.target && guide.kind !== 'floor' ? [moving, guide.target] : [moving];
+  const pad = guide.kind === 'floor' ? 20 : 6;
+  const min = [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i])) - pad);
+  const max = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i])) + pad);
+  min[a] = max[a] = guide.value;
+  const [u, v] = [0, 1, 2].filter((i) => i !== a);
+  const corner = (cu: number, cv: number): [number, number, number] => {
+    const p = [0, 0, 0];
+    p[a] = guide.value;
+    p[u] = cu;
+    p[v] = cv;
+    return p as [number, number, number];
+  };
+  const pts = [corner(min[u], min[v]), corner(max[u], min[v]), corner(max[u], max[v]), corner(min[u], max[v]), corner(min[u], min[v])];
   const size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-  size[a] = 0.6;
-  const center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-  center[a] = guide.value;
-  if (guide.kind === 'floor') {
-    // a footprint on the floor only
-    size[0] = moving.max[0] - moving.min[0] + 40;
-    size[2] = moving.max[2] - moving.min[2] + 40;
-    center[0] = (moving.min[0] + moving.max[0]) / 2;
-    center[2] = (moving.min[2] + moving.max[2]) / 2;
-  }
+  size[a] = 0.5;
+  const center: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   return (
-    <mesh position={center as [number, number, number]}>
-      <boxGeometry args={size as [number, number, number]} />
-      <meshBasicMaterial color={GUIDE_COLORS[guide.kind]} transparent opacity={0.28} depthWrite={false} />
-    </mesh>
+    <group>
+      <mesh position={center} renderOrder={5}>
+        <boxGeometry args={size as [number, number, number]} />
+        <meshBasicMaterial color={VIEW.assistFill} transparent opacity={0.45} depthWrite={false} depthTest={false} />
+      </mesh>
+      <Line points={pts} color={VIEW.assist} lineWidth={2} dashed dashSize={12} gapSize={8} depthTest={false} renderOrder={6} />
+    </group>
   );
 }
 
@@ -156,40 +188,49 @@ function InteractionBinder({ controls }: { controls: React.RefObject<OrbitContro
     // dev-only handle for automated verification (move the camera from scripts)
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__woodlerView = { camera, controls: controls.current };
     return () => setInteractionEnv(null);
-  }, [camera, gl, controls]);
+    // setInteractionEnv in deps: a hot reload of interaction.ts gives a fresh module
+    // (env = null) and this effect must bind it again (dev only; stable in prod)
+  }, [camera, gl, controls, setInteractionEnv]);
   return null;
 }
 
-/** Frames the camera on the scene when a project is loaded / user taps "frame". */
+const VIEW_DIRS: Record<ViewDir, Vector3> = {
+  '3d': new Vector3(1, 0.75, 1.15),
+  front: new Vector3(0, 0.02, 1),
+  top: new Vector3(0, 1, 0.002),
+  side: new Vector3(1, 0.02, 0),
+};
+
+/** Frames the camera on the scene on load, "fit", or a view change (3D / Front / Top / Side). */
 function CameraRig({ controls, leaves }: { controls: React.RefObject<OrbitControlsImpl | null>; leaves: RenderLeaf[] }) {
   const frameRequest = useStore((s) => s.frameRequest);
+  const view = useStore((s) => s.view);
   const { camera, size } = useThree();
-  const aspectRef = useRef(1);
-  aspectRef.current = size.height ? size.width / size.height : 1;
-  const leavesRef = useRef(leaves);
-  leavesRef.current = leaves;
+  const latest = useRef({ leaves, aspect: 1 });
+  useEffect(() => {
+    latest.current = { leaves, aspect: size.height ? size.width / size.height : 1 };
+  });
   useEffect(() => {
     const bb = new TBox3();
-    for (const l of leavesRef.current) {
+    for (const l of latest.current.leaves) {
       const half = new Vector3(l.def.length / 2, l.def.thickness / 2, l.def.width / 2);
-      const b = new TBox3(half.clone().negate(), half).applyMatrix4(l.world);
-      bb.union(b);
+      bb.union(new TBox3(half.clone().negate(), half).applyMatrix4(l.world));
     }
     if (bb.isEmpty()) bb.set(new Vector3(-500, 0, -500), new Vector3(500, 300, 500));
     const center = bb.getCenter(new Vector3());
     const radius = Math.max(bb.getSize(new Vector3()).length() / 2, 300);
-    const dir = new Vector3(1, 0.75, 1.15).normalize();
     const cam = camera as PerspectiveCamera;
     const vfov = ((cam.fov ?? 45) * Math.PI) / 180;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspectRef.current);
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * latest.current.aspect);
     const dist = (radius / Math.sin(Math.min(vfov, hfov) / 2)) * 1.05;
-    camera.position.copy(center.clone().add(dir.multiplyScalar(dist)));
+    camera.position.copy(center.clone().add(VIEW_DIRS[view].clone().normalize().multiplyScalar(dist)));
     camera.lookAt(center);
-    if (controls.current) {
-      controls.current.target.copy(center);
-      controls.current.update();
+    const c = controls.current;
+    if (c) {
+      c.target.copy(center);
+      c.update();
     }
-  }, [frameRequest]);
+  }, [frameRequest, view, camera, controls]);
   return null;
 }
 
@@ -201,6 +242,7 @@ function Scene() {
   const xray = useStore((s) => s.xray);
   const join = useStore((s) => s.join);
   const controls = useRef<OrbitControlsImpl | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
 
   const renderProject = useMemo(() => {
     if (!join) return project;
@@ -220,49 +262,48 @@ function Scene() {
 
   return (
     <>
+      <color attach="background" args={[VIEW.viewport]} />
       <InteractionBinder controls={controls} />
       <CameraRig controls={controls} leaves={data.leaves} />
-      <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI * 0.495} />
-      <hemisphereLight args={['#ffffff', '#b9a88f', 1.1]} />
-      <directionalLight position={[3000, 6000, 2500]} intensity={1.6} />
-      <directionalLight position={[-3000, 2000, -2000]} intensity={0.5} />
+      <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} maxPolarAngle={Math.PI * 0.499} />
       <Grid
         infiniteGrid
         cellSize={100}
         sectionSize={1000}
-        cellColor="#c9c3b8"
-        sectionColor="#a39a8a"
-        fadeDistance={15000}
-        fadeStrength={1.5}
+        cellColor="#D6CFC3"
+        sectionColor="#BDB3A3"
+        cellThickness={0.7}
+        sectionThickness={1.1}
+        fadeDistance={14000}
+        fadeStrength={1.6}
         position={[0, -0.5, 0]}
       />
       {data.leaves.map((leaf) => {
         const inContext = !ctxPrefix || leaf.key.startsWith(ctxPrefix + '/');
-        const highlight = leaf.key === aKey ? A_COLOR : leaf.key === bKey ? B_COLOR : null;
-        return (
-          <PartMesh
-            key={leaf.key}
-            leaf={leaf}
-            selected={!join && leaf.target !== null && selSet.has(leaf.target)}
-            dimmed={!inContext}
-            xray={xray}
-            highlight={highlight}
-          />
-        );
+        const emphasis: Emphasis =
+          leaf.key === aKey
+            ? 'a'
+            : leaf.key === bKey
+              ? 'b'
+              : !join && leaf.target !== null && selSet.has(leaf.target)
+                ? 'selected'
+                : !join && leaf.target !== null && leaf.target === hover && !drag
+                  ? 'hover'
+                  : 'idle';
+        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={xray} onHover={setHover} />;
       })}
       {data.fasteners.map((f) => (
         <FastenerMesh key={f.key} f={f} />
       ))}
       {drag?.movingBox && (
         <group matrixAutoUpdate={false} matrix={ctxMatrix}>
-          {drag.guides.map((g, i) => (
-            <GuideMesh key={i} guide={g} moving={drag.movingBox!} />
-          ))}
+          {drag.guides
+            .filter((g) => g.kind !== 'grid')
+            .map((g, i) => (
+              <GuideMesh key={i} guide={g} moving={drag.movingBox!} />
+            ))}
         </group>
       )}
-      <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
-        <GizmoViewport axisColors={['#e03131', '#2f9e44', '#1971c2']} labelColor="white" />
-      </GizmoHelper>
     </>
   );
 }
@@ -270,13 +311,9 @@ function Scene() {
 export function Viewport() {
   const pointerStart = useRef<[number, number] | null>(null);
   return (
-    <div
-      className="viewport"
-      onPointerDown={(e) => (pointerStart.current = [e.clientX, e.clientY])}
-      data-testid="viewport"
-    >
+    <div className="viewport" onPointerDown={(e) => (pointerStart.current = [e.clientX, e.clientY])} data-testid="viewport">
       <Canvas
-        camera={{ position: [1500, 1100, 1700], fov: 45, near: 5, far: 200000 }}
+        camera={{ position: [1500, 1100, 1700], fov: 40, near: 5, far: 200000 }}
         dpr={[1, 2]}
         flat
         gl={{ antialias: true, preserveDrawingBuffer: true }}
@@ -284,7 +321,7 @@ export function Viewport() {
           const s = pointerStart.current;
           if (s && Math.hypot(e.clientX - s[0], e.clientY - s[1]) > 6) return; // was an orbit
           const st = useStore.getState();
-          if (!st.multiSelect && !st.join) st.select([]);
+          if (!st.multiSelect && !st.join && !st.makeComponent) st.select([]);
         }}
       >
         <Scene />
@@ -292,4 +329,3 @@ export function Viewport() {
     </div>
   );
 }
-

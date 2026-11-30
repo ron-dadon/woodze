@@ -92,3 +92,53 @@ OK (three.js split into its own chunk), lint has only benign warnings.
 * Component library is per project (no cross-project library yet).
 * No dimension annotations in the viewport yet.
 * Single-threaded CSG: fine for furniture-sized projects (tens of parts).
+
+---
+
+## Session 1, part 2 — 2026-11-30 (19:20–19:37 IST): UI/UX redesign from the design canvas
+
+**Request**: restyle the app using the "Kerf — 3D woodworking app" design canvas
+(claude.ai artifact). Read all 6 artboards (Workspace, Join, New part, Make
+component + library, Projects, Foundations) and implemented them. Kept the
+product name *Woodler* (the canvas calls it Kerf) — renaming is a one-line change
+if wanted. Full description in `docs/DESIGN.md §10`.
+
+What changed and why:
+* **Tokens & type** — whole stylesheet rebuilt on the Foundations palette
+  (orange = acting, blue = assisting) and type (Space Grotesk / Inter /
+  JetBrains Mono). Fonts are bundled with `@fontsource` so the app still needs no
+  network (pure frontend, works offline).
+* **Flat 3-tone wood** — new unlit shader picks top/side/front tone by world
+  normal, like the design swatches; hover/selected/A-B/snap-target states as
+  specified. Grid and background re-tinted to the viewport token.
+* **Layout** — left tool rail, header with in/mm and Export, viewport overlays
+  (snap chip, view switcher 3D/Front/Top/Side, dark selection toolbar with
+  contact summary), inspector with ± steppers, position chips and a new
+  **Contacts** list (touching parts, joined or not, tap to join).
+* **Join mode** — model locked, method cards with "Suggested", "Not possible
+  for this contact" reasons, screw-bite check, contact-face strip with fastener
+  spacing, "Apply join · N screws".
+* **New part dialog** — stock picker (nominal → actual), big length field,
+  stock-locked width/thickness, quantity (adds N parts), isometric preview.
+* **Make component** — now a panel (name, contents, joints inside) instead of an
+  instant action; taps add/remove parts while open.
+* **Projects page** — replaces the old modal: thumbnails captured from the
+  viewport on save, part/component counts, ⋯ menu (export, duplicate, rename,
+  delete), sort, drag-and-drop import.
+* **Units** — inches now display as `17¼″`; parser accepts unicode fractions and
+  ″/′ marks too (tests added).
+
+Bugs found while verifying (built-in browser, 1194×834, 768×1024, 375×812):
+1. Selected outline drawn through the part showed every hidden tenon edge →
+   solid visible outline plus a faint see-through pass.
+2. Hint text collided with the selection toolbar → hidden while selecting.
+3. Phone: toolbar title overlapped its icons, save text overlapped undo →
+   compact phone variants.
+4. Projects saved before stats existed showed "0 parts" → computed on read.
+5. **Snapping corner case**: a part could face-snap to the same neighbour on two
+   axes at once, ending corner-to-corner (touching only along an edge). Now the
+   closer face snap wins and the other axis falls back to edge/centre. Test added.
+6. Dev-only: hot-reloading `interaction.ts` left the pointer handler unbound
+   until a full reload → the binding effect now re-runs on hot reload.
+
+State: 34 unit tests green, typecheck clean, production build OK.

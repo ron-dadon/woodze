@@ -98,6 +98,9 @@ enables half-lap on crossing boards.
   boxes overlap (± threshold) on the other two axes. Threshold is screen-space
   (~14 px converted to world units at the grab distance), so it feels the same
   at any zoom. Shown as highlighted snap guides.
+* Two face snaps against the same box on different axes are never combined
+  (that would leave parts touching corner-to-corner); the closer one wins and
+  the other axis falls back to flush-edge / centre alignment.
 * Snapping can be turned off (toolbar magnet toggle) and a grid step (default
   10 mm) is applied when no snap is found.
 * Rotation: big ±90° buttons around X/Y/Z, plus numeric fields.
@@ -171,18 +174,58 @@ Import: parse → zod schema → version migration hook → referential integrit
 check (all `defId`s exist, no cycles, root exists) → new project id (never
 overwrite silently).
 
-## 10. UI layout (tablet-first)
+## 10. UI / UX (tablet-first)
 
-* Top bar: project name, undo/redo, save state, project menu (new / open /
-  import / export), unit toggle.
-* Left: **Add** (lumber & sheet presets + custom), **Components** library,
-  **Outliner** (scene tree).
-* Centre: 3D viewport. Floating action bar above the selection: rotate, duplicate,
-  delete, Join (when exactly two selected), Make component, Edit/Explode.
-* Right: **Properties** (dims, position, rotation, joints of the selection),
-  **Cut list** tab.
-* Panels collapse into drawers below 900 px width. Touch targets ≥ 44 px.
-  Multi-select toggle button (touch has no Shift key).
+The visual design comes from the "Kerf — 3D woodworking app" design canvas
+(claude.ai artifact, 6 artboards: Workspace, Join, New part, Make component +
+library, Projects, Foundations). We kept the product name **Woodler** and
+adopted everything else.
+
+**Foundations**
+* Tokens (`src/index.css :root`): ground `#F4F1EB`, panel `#FBFAF7`, viewport
+  `#E8E3DA`, lines `#E2DCD1 / #CFC7BA`, ink `#1F1C18`, muted `#625B52`.
+  **Orange `#C2410C` = what you're acting on** (selection, primary buttons,
+  join part A); **blue `#1D63C9` = the app helping you** (snap guides, focus,
+  join part B, info). ok `#2F7D4A`, danger `#B42318`.
+* Type: Space Grotesk (titles), Inter (UI), JetBrains Mono (every number).
+  Bundled via `@fontsource` — no network needed, works offline.
+* Touch: 44 px minimum, 48 default, 52 primary; 4 px spacing grid.
+* Inches display as `17¼″` (unicode fractions, sixteenths as `³⁄₁₆″`); every
+  length field accepts `35 1/2`, `900mm`, `36-3/4`, `17¼″`.
+
+**3D look** (`viewport/woodMaterial.ts`): unlit flat shader — each material is
+three tones (top / side / front faces, chosen by world normal) plus a hairline
+edge. Idle = hairline, hover = 2 px ink, selected = 3 px orange + a faint pass
+drawn through other parts, join A/B = orange/blue, snap target = blue face
+fill + dashed landing outline. Fasteners: ink heads with a white ring.
+
+**Screens**
+* **Workspace**: 60 px header (back to projects, name + save status, undo/redo,
+  in/mm, Export); 84 px tool rail (Select, Select +, Rotate · Add part, Join,
+  Component · Scene, Library, Cut list); viewport with snap chip (top-left),
+  view switcher 3D/Front/Top/Side + fit + snapping + x-ray (top-right), dark
+  selection toolbar (bottom) with "Touching N parts · M not joined" and an
+  orange **Join…**; 320 px inspector (dimensions with ± hold-to-repeat,
+  material, position, rotation, **contacts** with joined/not-joined state,
+  joints, "Join to …" / "Make component").
+* **Join mode**: header switches to a dark "Join mode" pill; the rest of the
+  model is locked; 460 px panel with method cards (Suggested badge), a "Not
+  possible for this contact" box with reasons, parameters, a screw-bite check
+  ("Good bite: 32 mm into B"), and "Apply join · 6 screws". The viewport shows
+  A/B chips and a flat **contact-face strip** with fastener positions and
+  spacings.
+* **New part**: modal with nominal→actual stock grid, sheet goods, custom size;
+  big length field with ± steps (⅛″ / 1 mm), stock-locked width/thickness
+  ("Rip to a custom size" unlocks), material, quantity, isometric preview.
+* **Make component**: right panel with name, grouped contents, joints-inside
+  chips; tapping parts adds/removes while it is open.
+* **Library / Scene**: slide-in left panels (search, iso thumbnails, place copy).
+* **Projects**: home page with thumbnails (captured from the viewport on save),
+  counts, ⋯ menu (export, duplicate, rename, delete), sort, drop-a-file import.
+
+**Responsive**: ≤ 900 px the inspector becomes a drawer (opened by the header
+"Details" button, auto-opened for Join / Make component); ≤ 600 px the tool
+rail becomes a bottom bar and the inspector a bottom sheet.
 
 ## 11. Folder structure
 
@@ -192,6 +235,8 @@ src/
   store/        zustand store + history
   persistence/  Dexie db + autosave
   viewport/     R3F canvas, part meshes (CSG), joint visuals, drag & snap
-  ui/           panels & dialogs
+  ui/           Workspace (header, rail, overlays), RightPanel (inspector, join,
+                make component, cut list), SidePanels, NewPartDialog,
+                ProjectsPage, controls, IsoPreview, Icon, Shell
 docs/           this design, plan, progress log
 ```

@@ -95,7 +95,7 @@ const num = (p: JointParams, k: string, d: number) => (typeof p[k] === 'number' 
 const bool = (p: JointParams, k: string, d: boolean) => (typeof p[k] === 'boolean' ? (p[k] as boolean) : d);
 
 /** In-plane axes of a contact, u = longer side of the footprint. */
-function planeAxes(c: Contact): { u: 0 | 1 | 2; v: 0 | 1 | 2 } {
+export function planeAxes(c: Contact): { u: 0 | 1 | 2; v: 0 | 1 | 2 } {
   const others = ([0, 1, 2] as const).filter((i) => i !== c.axis);
   const e0 = c.rect.max[others[0]] - c.rect.min[others[0]];
   const e1 = c.rect.max[others[1]] - c.rect.min[others[1]];
@@ -628,4 +628,34 @@ export function applicableJoints(ctx: JointContext): { type: JointType; reason: 
 export function suggestedJointType(ctx: JointContext): JointType {
   if (!ctx.contact && ctx.overlap && !halflap.applicable(ctx)) return 'halflap';
   return 'screws';
+}
+
+/** One-line hint shown under each method in the Join panel. */
+export const JOINT_HINTS: Record<JointType, string> = {
+  screws: 'Through A into B',
+  nails: 'Brad or finish',
+  pocket: 'Hidden, angled',
+  dowels: 'Hidden pins',
+  butt: 'No fasteners',
+  dado: 'Channel across A',
+  groove: 'Channel along A',
+  rabbet: "Step on A's edge",
+  mortise: 'Tenon into A',
+  halflap: 'Notched, flush',
+};
+
+export type BiteCheck = { level: 'ok' | 'warn' | 'bad'; text: string };
+
+/** How far a through-fastener reaches into B, and whether that's sensible. */
+export function fastenerBite(ctx: JointContext, p: JointParams): BiteCheck | null {
+  const c = ctx.contact;
+  if (!c) return null;
+  const len = num(p, 'length', 50);
+  const inA = Math.min(ctx.sizeA[c.axis], len * 0.6);
+  const bite = len - inA;
+  const depthB = bDepth(ctx);
+  const mm = (v: number) => `${Math.round(v)} mm`;
+  if (bite >= depthB - 1) return { level: 'bad', text: `Pokes through B (B is ${mm(depthB)} deep). Use a shorter one.` };
+  if (bite < Math.min(15, depthB * 0.4)) return { level: 'warn', text: `Weak bite: only ${mm(bite)} into B.` };
+  return { level: 'ok', text: `Good bite: ${mm(bite)} into B, clear of its far side.` };
 }

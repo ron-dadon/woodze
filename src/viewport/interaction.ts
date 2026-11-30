@@ -40,11 +40,14 @@ export function enterComponent(instanceId: string) {
 export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | null) {
   if (!env || target === null) return;
   if (e.button !== undefined && e.button !== 0) return;
+  const store = useStore.getState();
+  // Join mode: the rest of the model is locked until apply / cancel (design: Join)
+  if (store.join) return;
   e.stopPropagation();
   activeCleanup?.();
   const { camera, dom, controls } = env;
-  const store = useStore.getState();
-  const additive = store.multiSelect || e.shiftKey || e.ctrlKey || e.metaKey;
+  // while making a component, taps add / remove parts (design: Make component)
+  const additive = store.multiSelect || !!store.makeComponent || e.shiftKey || e.ctrlKey || e.metaKey;
   const wasSelected = store.selection.includes(target);
   if (!wasSelected) store.select([target], additive ? 'add' : 'replace');
   const selection = useStore.getState().selection;

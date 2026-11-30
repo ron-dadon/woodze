@@ -48,6 +48,7 @@ export function snapDelta(
   if (!all) return { delta, guides };
   const t = opts.threshold;
 
+  const perAxis: (Candidate[] | null)[] = [null, null, null];
   for (const axis of [0, 1, 2] as const) {
     if (!free[axis]) continue;
     const others2 = [0, 1, 2].filter((i) => i !== axis);
@@ -74,10 +75,31 @@ export function snapDelta(
     }
     const ok = cands.filter((c) => Math.abs(c.delta) <= t);
     ok.sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind] || Math.abs(a.delta) - Math.abs(b.delta));
-    const best = ok[0];
-    if (best) {
-      delta[axis] = best.delta;
-      guides.push({ axis, value: best.value, kind: best.kind, target: best.target });
+    perAxis[axis] = ok;
+  }
+
+  // Two face snaps against the same box on different axes would leave the parts
+  // touching corner-to-corner (only along an edge). Keep the closer one; the
+  // other axis falls back to edge / centre alignment.
+  const best = perAxis.map((c) => c?.[0]);
+  for (const a of [0, 1, 2]) {
+    for (const b of [0, 1, 2]) {
+      if (a >= b) continue;
+      const ca = best[a];
+      const cb = best[b];
+      if (ca?.kind === 'face' && cb?.kind === 'face' && ca.target === cb.target) {
+        const drop = Math.abs(ca.delta) <= Math.abs(cb.delta) ? b : a;
+        best[drop] = perAxis[drop]!.find((c) => !(c.kind === 'face' && c.target === ca.target));
+      }
+    }
+  }
+
+  for (const axis of [0, 1, 2] as const) {
+    if (!free[axis]) continue;
+    const pick = best[axis];
+    if (pick) {
+      delta[axis] = pick.delta;
+      guides.push({ axis, value: pick.value, kind: pick.kind, target: pick.target });
     } else if (opts.grid > 0) {
       const g = opts.grid;
       delta[axis] = Math.round(all.min[axis] / g) * g - all.min[axis];

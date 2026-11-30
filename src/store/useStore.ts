@@ -33,8 +33,10 @@ export interface JoinRequest {
   params: JointParams;
 }
 
-export type LeftTab = 'add' | 'components' | 'outliner';
-export type RightTab = 'properties' | 'cutlist';
+export type LeftPanel = 'library' | 'scene' | null;
+export type RightTab = 'inspector' | 'cutlist';
+export type Screen = 'editor' | 'projects';
+export type ViewDir = '3d' | 'front' | 'top' | 'side';
 
 export interface Toast {
   id: number;
@@ -54,11 +56,15 @@ interface State {
   drag: DragState | null;
   join: JoinRequest | null;
   saveState: SaveState;
-  leftTab: LeftTab;
+  screen: Screen;
+  leftPanel: LeftPanel;
   rightTab: RightTab;
-  leftOpen: boolean;
+  /** inspector visible (always on wide screens; a drawer on narrow ones) */
   rightOpen: boolean;
-  projectsOpen: boolean;
+  newPartOpen: boolean;
+  /** draft name while the Make component panel is open */
+  makeComponent: { name: string } | null;
+  view: ViewDir;
   toasts: Toast[];
   /** bumps when the camera should frame the scene */
   frameRequest: number;
@@ -89,11 +95,13 @@ export const useStore = create<State>((set, get) => ({
   drag: null,
   join: null,
   saveState: 'saved',
-  leftTab: 'add',
-  rightTab: 'properties',
-  leftOpen: true,
+  screen: 'editor',
+  leftPanel: null,
+  rightTab: 'inspector',
   rightOpen: true,
-  projectsOpen: false,
+  newPartOpen: false,
+  makeComponent: null,
+  view: '3d',
   toasts: [],
   frameRequest: 0,
 
@@ -123,7 +131,20 @@ export const useStore = create<State>((set, get) => ({
     sanitizeSelection();
   },
   loadProject(p) {
-    set({ project: p, past: [], future: [], selection: [], contextPath: [], join: null, drag: null, saveState: 'saved', frameRequest: get().frameRequest + 1 });
+    set({
+      project: p,
+      past: [],
+      future: [],
+      selection: [],
+      contextPath: [],
+      join: null,
+      drag: null,
+      makeComponent: null,
+      saveState: 'saved',
+      screen: 'editor',
+      view: '3d',
+      frameRequest: get().frameRequest + 1,
+    });
   },
   select(ids, mode = 'replace') {
     const cur = get().selection;
@@ -139,7 +160,7 @@ export const useStore = create<State>((set, get) => ({
     }
   },
   setContext(path) {
-    set({ contextPath: path, selection: [], join: null });
+    set({ contextPath: path, selection: [], join: null, makeComponent: null });
   },
   setDrag(d) {
     set({ drag: d });

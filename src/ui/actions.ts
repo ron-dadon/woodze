@@ -18,11 +18,13 @@ import {
   makeComponent,
   removeJoint,
   rotateInstances,
+  renameProject,
   type NewPartSpec,
 } from '../model/project';
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
-import { applyJoinRequest, newJoinRequest } from './joinLogic';
+import { applyJoinRequest, candidatePairs, newJoinRequest } from './joinLogic';
+import { newId } from '../model/ids';
 import { FILE_EXTENSION, parseProjectFile, serializeProject } from '../model/fileFormat';
 import { deleteProject, loadProject, saveProject } from '../persistence/db';
 import { flushSave } from '../persistence/autosave';
@@ -32,7 +34,7 @@ const st = () => useStore.getState();
 
 /** On tablets / phones the side panels are overlays: close the drawer so the result is visible. */
 function closeDrawerIfNarrow() {
-  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) st().set({ leftOpen: false });
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) st().set({ leftPanel: null });
 }
 
 /** A free spot to the right of everything in the current context. */
@@ -42,13 +44,19 @@ function freeSpot(project: Project, asmId: string, size: Vec3): Vec3 {
   return [Math.round(bb.max[0] + 100 + size[0] / 2), size[1] / 2, Math.round((bb.min[2] + bb.max[2]) / 2)];
 }
 
-export function addPartFromSpec(spec: NewPartSpec) {
+export function addPartFromSpec(spec: NewPartSpec, qty = 1) {
   const s = st();
   const asmId = getContextAssemblyId();
-  const pos = freeSpot(s.project, asmId, [spec.length, spec.thickness, spec.width]);
   const wasEmpty = getAssembly(s.project, asmId).children.length === 0;
-  const r = addPart(s.project, asmId, spec, pos);
-  s.commit(r.project, [r.instanceId]);
+  let project = s.project;
+  const ids: string[] = [];
+  for (let i = 0; i < Math.max(1, qty); i++) {
+    const pos = freeSpot(project, asmId, [spec.length, spec.thickness, spec.width]);
+    const r = addPart(project, asmId, spec, pos);
+    project = r.project;
+    ids.push(r.instanceId);
+  }
+  s.commit(project, ids);
   if (wasEmpty) s.set({ frameRequest: s.frameRequest + 1 });
   closeDrawerIfNarrow();
 }
@@ -124,13 +132,22 @@ export function deleteJoint(jointId: string) {
   s.commit(removeJoint(s.project, getContextAssemblyId(), jointId));
 }
 
+/** Open the Make component panel for the current selection. */
 export function makeComponentFromSelection() {
   const s = st();
   if (!s.selection.length) return;
   const n = Object.values(s.project.definitions).filter((d) => d.kind === 'assembly' && d.isComponent).length;
-  const r = makeComponent(s.project, getContextAssemblyId(), s.selection, `Component ${n + 1}`);
+  s.set({ makeComponent: { name: `Component ${n + 1}` }, join: null, rightOpen: true });
+}
+
+export function commitMakeComponent() {
+  const s = st();
+  if (!s.selection.length || !s.makeComponent) return;
+  const name = s.makeComponent.name.trim() || 'Component';
+  const r = makeComponent(s.project, getContextAssemblyId(), s.selection, name);
   s.commit(r.project, [r.instanceId]);
-  s.toast('Component created — it is now in the Components library.');
+  s.set({ makeComponent: null });
+  s.toast(`“${name}” created. Find it in the Library.`);
 }
 
 export function explodeSelection() {
@@ -194,7 +211,6 @@ export async function newProject(example = false) {
   const p = example ? buildExampleProject() : createProject();
   await saveProject(p);
   st().loadProject(p);
-  st().set({ projectsOpen: false });
 }
 
 export async function openProject(id: string) {
@@ -206,7 +222,6 @@ export async function openProject(id: string) {
   }
   await saveProject(p); // marks it as last opened
   st().loadProject(p);
-  st().set({ projectsOpen: false });
 }
 
 export async function removeProject(id: string) {
@@ -219,7 +234,10 @@ export async function removeProject(id: string) {
 }
 
 export function exportProject() {
-  const p = st().project;
+  downloadProject(st().project);
+}
+
+function downloadProject(p: Project) {
   const blob = new Blob([serializeProject(p)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -238,9 +256,67 @@ export async function importProjectFile(file: File) {
     await flushSave();
     await saveProject(p);
     st().loadProject(p);
-    st().set({ projectsOpen: false });
     st().toast(`Imported "${p.name}".`);
   } catch (e) {
     st().toast(`Import failed: ${(e as Error).message}`, 'error');
   }
+}
+
+// ------------------------------------------------------------------ contacts
+
+export interface ContactInfo {
+  otherId: string;
+  name: string;
+  /** joint types already joining the two instances */
+  joints: string[];
+}
+
+/** Context-level instances touching `id`, and whether they are joined to it. */
+export function contactsOf(project: Project, asmId: string, id: string): ContactInfo[] {
+  const asm = getAssembly(project, asmId);
+  const out: ContactInfo[] = [];
+  for (const c of asm.children) {
+    if (c.id === id) continue;
+    if (!candidatePairs(project, asmId, id, c.id).length) continue;
+    const joints = asm.joints
+      .filter((j) => (j.a.path[0] === id && j.b.path[0] === c.id) || (j.b.path[0] === id && j.a.path[0] === c.id))
+      .map((j) => j.type);
+    out.push({ otherId: c.id, name: c.name ?? project.definitions[c.defId]?.name ?? '?', joints });
+  }
+  return out;
+}
+
+export function joinWith(otherId: string) {
+  const s = st();
+  if (s.selection.length !== 1) return;
+  s.select([s.selection[0], otherId]);
+  startJoin();
+}
+
+export async function duplicateProjectById(id: string) {
+  const p = await loadProject(id);
+  if (!p) return;
+  const copy = { ...structuredClone(p), id: newId('prj'), name: `${p.name} copy`, updatedAt: new Date().toISOString() };
+  await saveProject(copy, undefined, false);
+}
+
+export async function renameProjectById(id: string, name: string) {
+  if (st().project.id === id) {
+    st().commit(renameProject(st().project, name));
+    await flushSave();
+    return;
+  }
+  const p = await loadProject(id);
+  if (!p) return;
+  await saveProject({ ...p, name }, undefined, false);
+}
+
+export async function exportProjectById(id: string) {
+  const p = id === st().project.id ? st().project : await loadProject(id);
+  if (p) downloadProject(p);
+}
+
+export async function goToProjects() {
+  await flushSave();
+  st().set({ screen: 'projects', join: null, makeComponent: null, newPartOpen: false });
 }

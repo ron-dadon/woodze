@@ -35,11 +35,23 @@ export const PRESETS: Preset[] = [
   { id: 'mdf18', label: 'MDF 18 mm', group: 'Sheet goods', partType: 'panel', thickness: 18, width: 400, length: 600, material: 'mdf' },
 ];
 
-export const MATERIALS: Record<string, { label: string; color: string; endColor: string }> = {
-  pine: { label: 'Pine', color: '#e2c08d', endColor: '#c9a46b' },
-  oak: { label: 'Oak', color: '#c8a165', endColor: '#a9834a' },
-  walnut: { label: 'Walnut', color: '#7a5233', endColor: '#5e3e25' },
-  maple: { label: 'Maple', color: '#ecd9b4', endColor: '#d6bf93' },
-  plywood: { label: 'Plywood', color: '#e8cf9e', endColor: '#c6a26a' },
-  mdf: { label: 'MDF', color: '#b99a74', endColor: '#a3845f' },
+/**
+ * Each material is three flat tones (top / side / front faces) plus a hairline
+ * edge colour — readable at any zoom, no textures to load (design: Foundations).
+ */
+export interface MaterialLook {
+  label: string;
+  top: string;
+  side: string;
+  front: string;
+  edge: string;
+}
+
+export const MATERIALS: Record<string, MaterialLook> = {
+  pine: { label: 'Pine', top: '#EBCB9C', side: '#D6AE76', front: '#BE8E57', edge: '#6E5434' },
+  plywood: { label: 'Birch ply', top: '#EFDDBC', side: '#D9BF92', front: '#C4A473', edge: '#6E5434' },
+  oak: { label: 'Oak', top: '#DDB985', side: '#C69C62', front: '#A9824C', edge: '#5E4528' },
+  maple: { label: 'Maple', top: '#F2E2C4', side: '#DFC9A0', front: '#C9B080', edge: '#6E5A3A' },
+  walnut: { label: 'Walnut', top: '#9A6B47', side: '#80573A', front: '#68462E', edge: '#3A2716' },
+  mdf: { label: 'MDF', top: '#CDB08A', side: '#B89A74', front: '#A0835F', edge: '#5B4632' },
 };

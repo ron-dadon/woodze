@@ -382,3 +382,32 @@ describe('fastener placement', () => {
     }
   });
 });
+
+describe('pretty units', () => {
+  it('formats and parses unicode fractions', async () => {
+    const { prettyLength } = await import('./units');
+    expect(prettyLength(438.15, 'in')).toBe('17¼″');
+    expect(prettyLength(19.05, 'in')).toBe('¾″');
+    expect(prettyLength(4.7625, 'in')).toBe('³⁄₁₆″');
+    expect(prettyLength(914.4, 'in')).toBe('36″');
+    expect(prettyLength(438, 'mm')).toBe('438 mm');
+    expect(parseLength('17¼″', 'mm')).toBeCloseTo(438.15);
+    expect(parseLength('³⁄₁₆″', 'mm')).toBeCloseTo(4.7625);
+    expect(parseLength('2′', 'mm')).toBeCloseTo(609.6);
+    expect(parseLength('¾', 'in')).toBeCloseTo(19.05);
+  });
+});
+
+describe('snapping corner case', () => {
+  it('does not face-snap the same box on two axes (corner-to-corner)', () => {
+    const opts = { threshold: 12, floor: false, grid: 0, enabled: true };
+    // moving board sits diagonally off the end of the other: 5 mm gap in x, 8 mm off in z
+    const other = [{ min: [0, 0, 0], max: [438, 38, 38] }] as never;
+    const moving = [{ min: [443, 0, 46], max: [881, 38, 84] }] as never;
+    const r = snapDelta(moving, other, [true, false, true], opts);
+    const faces = r.guides.filter((g) => g.kind === 'face');
+    expect(faces).toHaveLength(1);
+    expect(r.delta[0]).toBeCloseTo(-5); // end to end
+    expect(r.delta[2]).toBeCloseTo(0); // z falls back: no face snap there
+  });
+});

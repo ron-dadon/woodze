@@ -28,7 +28,10 @@ files. Tablet & touch friendly.
 
 Shortcuts (keyboard optional): `Ctrl/Cmd+Z` undo, `Ctrl+Shift+Z` / `Ctrl+Y` redo,
 `Ctrl+D` duplicate, `Ctrl+A` select all, `Del` delete, `R` rotate (Shift+R about X),
-`J` join, `Enter` edit component, `Esc` cancel / back.
+`J` join, `N` new part, `Enter` edit component, `Esc` cancel / back.
+
+UI design: based on the "Kerf" design canvas (warm workshop chrome, orange =
+acting, blue = assisting). Details in [docs/DESIGN.md §10](docs/DESIGN.md).
 
 ## Develop
 

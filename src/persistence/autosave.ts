@@ -9,6 +9,32 @@ import { buildExampleProject } from '../model/example';
 
 const DEBOUNCE_MS = 800;
 
+/** Grab a small JPEG of the 3D viewport (canvas uses preserveDrawingBuffer). */
+export function captureThumb(): string | undefined {
+  try {
+    if (useStore.getState().screen !== 'editor') return undefined;
+    const src = document.querySelector<HTMLCanvasElement>('.viewport canvas');
+    if (!src || !src.width || !src.height) return undefined;
+    const W = 360;
+    const H = 270;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    if (!ctx) return undefined;
+    ctx.fillStyle = '#E8E3DA';
+    ctx.fillRect(0, 0, W, H);
+    // cover-crop the centre of the viewport
+    const scale = Math.max(W / src.width, H / src.height);
+    const sw = W / scale;
+    const sh = H / scale;
+    ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+    return c.toDataURL('image/jpeg', 0.72);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function initPersistence(): Promise<void> {
   try {
     const id = await lastProjectId();
@@ -35,7 +61,7 @@ export async function initPersistence(): Promise<void> {
       const project = useStore.getState().project;
       useStore.setState({ saveState: 'saving' });
       try {
-        await saveProject(project);
+        await saveProject(project, captureThumb());
         if (useStore.getState().project === project) useStore.setState({ saveState: 'saved' });
         else useStore.setState({ saveState: 'unsaved' });
       } catch (e) {
@@ -56,7 +82,11 @@ export async function initPersistence(): Promise<void> {
 /** Save immediately (used before switching projects). */
 export async function flushSave(): Promise<void> {
   const s = useStore.getState();
-  if (s.saveState === 'saved') return;
-  await saveProject(s.project);
+  if (s.saveState === 'saved') {
+    const thumb = captureThumb();
+    if (thumb) await saveProject(s.project, thumb);
+    return;
+  }
+  await saveProject(s.project, captureThumb());
   useStore.setState({ saveState: 'saved' });
 }

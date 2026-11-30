@@ -1,0 +1,264 @@
+/** Small shared controls styled per the design (44px+ targets, mono numbers). */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { parseLength, prettyLength } from '../model/units';
+import type { Units } from '../model/types';
+
+/**
+ * Length input in project units. Accepts `35 1/2`, `900mm`, `36-3/4`, `17¼″`…
+ * Commits on Enter / blur; reverts (with a red flash) if it can't parse.
+ */
+export function LengthInput({
+  value,
+  units,
+  onCommit,
+  min,
+  id,
+  big,
+  readOnly,
+  testId,
+  ariaLabel,
+}: {
+  value: number;
+  units: Units;
+  onCommit: (mm: number) => void;
+  min?: number;
+  id?: string;
+  big?: boolean;
+  readOnly?: boolean;
+  testId?: string;
+  ariaLabel?: string;
+}) {
+  const shown = prettyLength(value, units);
+  const [text, setText] = useState(shown);
+  const [bad, setBad] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // keep the field in sync with external changes while not editing
+  if (!focused && text !== shown) setText(shown);
+  const commit = () => {
+    setFocused(false);
+    const mm = parseLength(text, units);
+    if (mm === null || (min !== undefined && mm < min)) {
+      setBad(true);
+      setText(shown);
+      setTimeout(() => setBad(false), 900);
+      return;
+    }
+    if (Math.abs(mm - value) > 1e-6) onCommit(mm);
+    else setText(shown);
+  };
+  return (
+    <input
+      id={id}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      className={`num-input ${big ? 'big' : ''} ${bad ? 'bad' : ''}`}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      readOnly={readOnly}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => {
+        setFocused(true);
+        e.target.select();
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') {
+          setText(shown);
+          setFocused(false);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+/** − / + button that repeats while held (tablet-friendly nudging). */
+export function HoldButton({ onStep, label, children }: { onStep: () => void; label: string; children: ReactNode }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepRef = useRef(onStep);
+  useEffect(() => {
+    stepRef.current = onStep;
+  });
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  return (
+    <button
+      type="button"
+      className="step-btn"
+      aria-label={label}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        stepRef.current();
+        const repeat = (delay: number) => {
+          timer.current = setTimeout(() => {
+            stepRef.current();
+            repeat(Math.max(40, delay * 0.8));
+          }, delay);
+        };
+        repeat(380);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && stepRef.current()}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Integer / number stepper: [−][ value ][+]. */
+export function Stepper({
+  value,
+  onChange,
+  min = -Infinity,
+  max = Infinity,
+  step = 1,
+  label,
+  testId,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  label: string;
+  testId?: string;
+}) {
+  const latest = useRef(value);
+  latest.current = value;
+  const set = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v / step) * step)));
+  const decimals = step < 1 ? 2 : 0;
+  return (
+    <div className="stepper">
+      <HoldButton label={`Decrease ${label}`} onStep={() => set(latest.current - step)}>
+        −
+      </HoldButton>
+      <input
+        className="num-input center"
+        aria-label={label}
+        data-testid={testId}
+        type="number"
+        inputMode="decimal"
+        value={Number(value.toFixed(decimals))}
+        step={step}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (Number.isFinite(n) && e.target.value !== '') set(n);
+        }}
+      />
+      <HoldButton label={`Increase ${label}`} onStep={() => set(latest.current + step)}>
+        +
+      </HoldButton>
+    </div>
+  );
+}
+
+export function Segmented<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  mono,
+  testIdPrefix,
+}: {
+  options: { value: T; label: ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  mono?: boolean;
+  testIdPrefix?: string;
+}) {
+  return (
+    <div className={`segmented ${mono ? 'mono' : ''}`} role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          onClick={() => onChange(o.value)}
+          data-testid={testIdPrefix ? `${testIdPrefix}-${o.value}` : undefined}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Toggle({ on, onChange, title, sub }: { on: boolean; onChange: (v: boolean) => void; title: string; sub?: string }) {
+  return (
+    <button type="button" className="toggle-row" aria-pressed={on} onClick={() => onChange(!on)}>
+      <span className={`switch ${on ? 'on' : ''}`} aria-hidden="true">
+        <span />
+      </span>
+      <span className="toggle-text">
+        <span>{title}</span>
+        {sub && <small>{sub}</small>}
+      </span>
+    </button>
+  );
+}
+
+/** Text input that commits on Enter / blur (one undo step instead of one per keystroke). */
+export function TextInput({
+  value,
+  onCommit,
+  className,
+  id,
+  testId,
+  ariaLabel,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  className?: string;
+  id?: string;
+  testId?: string;
+  ariaLabel?: string;
+}) {
+  const [text, setText] = useState(value);
+  const [focused, setFocused] = useState(false);
+  if (!focused && text !== value) setText(value);
+  return (
+    <input
+      id={id}
+      aria-label={ariaLabel}
+      className={className ?? 'text-input'}
+      data-testid={testId}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const v = text.trim();
+        if (v && v !== value) onCommit(v);
+        else setText(value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className="section-title">{children}</h2>;
+}
+
+/** Material swatch: the material's three face tones. */
+export function Swatch({ top, side, front, size = 22 }: { top: string; side: string; front: string; size?: number }) {
+  return (
+    <span className="swatch" style={{ width: size, height: size }} aria-hidden="true">
+      <span style={{ background: top }} />
+      <span style={{ background: side }} />
+      <span style={{ background: front }} />
+    </span>
+  );
+}

@@ -1,31 +1,39 @@
+/**
+ * Right-hand panel: Inspector (design "1 · Workspace"), Cut list, Join settings
+ * (design "2 · Join") and Make component (design "4 · Make component").
+ */
 import { useMemo, useState } from 'react';
 import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
-import { countUsages, eulerDegFromQuat, renameDefinition, renameProject, setTransforms, setUnits, updatePartDef } from '../model/project';
-import { evaluateJoint, JOINT_SPECS, type ParamField } from '../model/joints';
-import { formatLength, parseLength } from '../model/units';
+import { countUsages, eulerDegFromQuat, renameDefinition, renameProject, setTransforms, updatePartDef } from '../model/project';
+import { evaluateJoint, fastenerBite, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
+import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
-import type { Joint, JointParams, Units, Vec3 } from '../model/types';
-import { LengthInput, TextInput } from './LengthInput';
+import type { Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
+import { HoldButton, LengthInput, SectionTitle, Segmented, Stepper, Swatch, TextInput } from './controls';
 import { Icon } from './Icon';
 import {
   commitJoin,
+  commitMakeComponent,
+  contactsOf,
   deleteJoint,
   deleteSelection,
   duplicateSelection,
   explodeSelection,
+  joinWith,
   makeComponentFromSelection,
   rotateSelection,
   selectConnected,
   startJoin,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { candidatePairs, instanceLabel, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { suggestedJointType } from '../model/joints';
 
-// ------------------------------------------------------------------ joints list
+const nudge = (units: Units) => (units === 'in' ? 25.4 / 8 : 1);
 
-function partName(project: ReturnType<typeof useStore.getState>['project'], asmId: string, path: string[]) {
+function pathName(project: Project, asmId: string, path: string[]) {
   const names: string[] = [];
   let a = asmId;
   for (const id of path) {
@@ -40,65 +48,90 @@ function partName(project: ReturnType<typeof useStore.getState>['project'], asmI
   return names.join(' › ');
 }
 
+// ------------------------------------------------------------------ joints list
+
 function JointList({ filter }: { filter?: string }) {
   const project = useStore((s) => s.project);
   const set = useStore((s) => s.set);
   const asmId = useContextAssemblyId();
   const asm = getAssembly(project, asmId);
   const joints = asm.joints.filter((j) => !filter || j.a.path[0] === filter || j.b.path[0] === filter);
-  if (!joints.length) return <p className="empty">No joints.</p>;
+  if (!joints.length) return <p className="empty">No joints yet.</p>;
   const edit = (j: Joint) =>
-    set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params } });
+    set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
   return (
-    <ul className="joints">
+    <div className="list-card">
       {joints.map((j) => {
         const ev = evaluateJoint(project, asmId, j);
         return (
-          <li key={j.id} className={ev.ok ? '' : 'broken'}>
-            <div>
-              <strong>{JOINT_SPECS[j.type]?.label ?? j.type}</strong>
-              <small>
-                {partName(project, asmId, j.a.path)} ↔ {partName(project, asmId, j.b.path)}
+          <div key={j.id} className={`list-row ${ev.ok ? '' : 'broken'}`}>
+            <div className="grow col">
+              <span className="strong">{JOINT_SPECS[j.type]?.label ?? j.type}</span>
+              <small className="soft">
+                {pathName(project, asmId, j.a.path)} ↔ {pathName(project, asmId, j.b.path)}
               </small>
-              {!ev.ok && <small className="err">⚠ {ev.reason}</small>}
+              {!ev.ok && <small className="danger-text">{ev.reason}</small>}
             </div>
-            <button className="icon-btn" onClick={() => edit(j)} title="Edit joint" data-testid="edit-joint">
-              <Icon name="edit" size={16} />
+            <button className="icon-btn sm" onClick={() => edit(j)} aria-label="Edit joint" data-testid="edit-joint">
+              <Icon name="edit" size={18} />
             </button>
-            <button className="icon-btn" onClick={() => deleteJoint(j.id)} title="Delete joint">
-              <Icon name="trash" size={16} />
+            <button className="icon-btn sm" onClick={() => deleteJoint(j.id)} aria-label="Delete joint">
+              <Icon name="trash" size={18} />
             </button>
-          </li>
+          </div>
         );
       })}
-    </ul>
+    </div>
   );
 }
 
-// ------------------------------------------------------------------ properties
+// ------------------------------------------------------------------ inspector
 
-function RotateButtons() {
+function DimRow({ label, value, units, onChange, testId }: { label: string; value: number; units: Units; onChange: (v: number) => void; testId: string }) {
+  const id = `dim-${testId}`;
   return (
-    <div className="rotate-grid">
-      {(['X', 'Y', 'Z'] as const).map((a, i) => (
-        <div key={a} className="rot">
-          <button onClick={() => rotateSelection(i as 0 | 1 | 2, -1)} title={`Rotate −90° about ${a}`}>
-            ↺ {a}
-          </button>
-          <button onClick={() => rotateSelection(i as 0 | 1 | 2, 1)} title={`Rotate +90° about ${a}`} data-testid={`rot-${a}`}>
-            ↻ {a}
-          </button>
-        </div>
+    <>
+      <label htmlFor={id} className="dim-label">
+        {label}
+      </label>
+      <LengthInput id={id} value={value} units={units} min={1} onCommit={onChange} testId={testId} />
+      <HoldButton label={`Decrease ${label}`} onStep={() => onChange(Math.max(1, value - nudge(units)))}>
+        −
+      </HoldButton>
+      <HoldButton label={`Increase ${label}`} onStep={() => onChange(value + nudge(units))}>
+        +
+      </HoldButton>
+    </>
+  );
+}
+
+function Contacts({ id }: { id: string }) {
+  const project = useStore((s) => s.project);
+  const asmId = useContextAssemblyId();
+  const contacts = useMemo(() => contactsOf(project, asmId, id), [project, asmId, id]);
+  if (!contacts.length) return <p className="empty">Not touching anything. Drag it against another part — it snaps.</p>;
+  return (
+    <div className="list-card">
+      {contacts.map((c) => (
+        <button key={c.otherId} className="list-row as-button" onClick={() => joinWith(c.otherId)} title={c.joints.length ? 'Add another joint' : 'Join these two'}>
+          <span className="grow">{c.name}</span>
+          {c.joints.length ? (
+            <span className="ok-text small strong">{c.joints.map((t) => JOINT_SPECS[t as JointType]?.label ?? t).join(', ')}</span>
+          ) : (
+            <span className="act-text small strong">Not joined</span>
+          )}
+        </button>
       ))}
     </div>
   );
 }
 
-function SelectionProps({ id }: { id: string }) {
+function SingleInspector({ id }: { id: string }) {
   const project = useStore((s) => s.project);
   const commit = useStore((s) => s.commit);
   const asmId = useContextAssemblyId();
   const inst = getAssembly(project, asmId).children.find((c) => c.id === id);
+  const contacts = useMemo(() => contactsOf(project, asmId, id), [project, asmId, id]);
   if (!inst) return null;
   const def = project.definitions[inst.defId];
   if (!def) return null;
@@ -110,272 +143,349 @@ function SelectionProps({ id }: { id: string }) {
     commit(setTransforms(p(), asmId, [{ id, position: pos }]));
   };
   const euler = eulerDegFromQuat(inst.rotation);
+  const look = def.kind === 'part' ? (MATERIALS[def.material] ?? MATERIALS.pine) : null;
+  const unjoined = contacts.find((c) => !c.joints.length);
+
   return (
     <>
-      <section>
-        <TextInput className="title-input" value={def.name} onCommit={(v) => commit(renameDefinition(p(), def.id, v))} testId="prop-name" />
-        {def.kind === 'part' ? (
-          <>
-            <div className="seg">
-              {(['board', 'panel'] as const).map((t) => (
-                <button key={t} className={def.partType === t ? 'on' : ''} onClick={() => commit(updatePartDef(p(), def.id, { partType: t }))}>
-                  {t === 'board' ? 'Board' : 'Panel'}
-                </button>
-              ))}
-            </div>
-            <LengthInput label="Length" value={def.length} units={units} min={1} onCommit={(v) => commit(updatePartDef(p(), def.id, { length: v }))} testId="prop-length" />
-            <LengthInput label="Width" value={def.width} units={units} min={1} onCommit={(v) => commit(updatePartDef(p(), def.id, { width: v }))} testId="prop-width" />
-            <LengthInput label="Thickness" value={def.thickness} units={units} min={1} onCommit={(v) => commit(updatePartDef(p(), def.id, { thickness: v }))} testId="prop-thickness" />
-            <label className="field">
-              <span>Material</span>
-              <select value={def.material} onChange={(e) => commit(updatePartDef(p(), def.id, { material: e.target.value }))}>
-                {Object.entries(MATERIALS).map(([k, m]) => (
-                  <option key={k} value={k}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
+      <div className="panel-head row">
+        {look ? (
+          <span className="thumb-swatch" style={{ background: look.top }} aria-hidden="true" />
         ) : (
-          <>
+          <span className="thumb-swatch comp" aria-hidden="true">
+            <Icon name="component" />
+          </span>
+        )}
+        <div className="col grow min0">
+          <TextInput className="title-input" value={def.name} ariaLabel="Name" onCommit={(v) => commit(renameDefinition(p(), def.id, v))} testId="prop-name" />
+          <small className="soft">
+            {def.kind === 'part'
+              ? `Part · ${look?.label} · ${def.partType === 'board' ? 'board stock' : 'sheet stock'}`
+              : `Component · ${def.children.length} pieces · used ${countUsages(project, def.id)}×`}
+          </small>
+        </div>
+      </div>
+      <div className="panel-scroll">
+        {def.kind === 'part' ? (
+          <section className="panel-section">
+            <SectionTitle>Dimensions</SectionTitle>
+            <div className="dim-grid">
+              <DimRow label="Length" value={def.length} units={units} onChange={(v) => commit(updatePartDef(p(), def.id, { length: v }))} testId="prop-length" />
+              <DimRow label="Width" value={def.width} units={units} onChange={(v) => commit(updatePartDef(p(), def.id, { width: v }))} testId="prop-width" />
+              <DimRow label="Thickness" value={def.thickness} units={units} onChange={(v) => commit(updatePartDef(p(), def.id, { thickness: v }))} testId="prop-thickness" />
+            </div>
             <p className="hint">
-              Component · {def.children.length} pieces · used {countUsages(project, def.id)}×. Changes inside apply to every copy.
+              Type a value, fraction or unit: <code>35 1/2</code> <code>900mm</code> <code>36-3/4</code>
             </p>
-            <div className="row">
-              <button onClick={() => enterComponent(id)} data-testid="edit-component">
+            <div className="two-col">
+              <label className="field">
+                <span>Material</span>
+                <div className="select-wrap">
+                  {look && <Swatch top={look.top} side={look.side} front={look.front} />}
+                  <select value={def.material} onChange={(e) => commit(updatePartDef(p(), def.id, { material: e.target.value }))}>
+                    {Object.entries(MATERIALS).map(([k, m]) => (
+                      <option key={k} value={k}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Icon name="chevronDown" size={18} />
+                </div>
+              </label>
+              <label className="field">
+                <span>Stock</span>
+                <Segmented
+                  label="Stock type"
+                  value={def.partType}
+                  options={[
+                    { value: 'board', label: 'Board' },
+                    { value: 'panel', label: 'Sheet' },
+                  ]}
+                  onChange={(t) => commit(updatePartDef(p(), def.id, { partType: t }))}
+                />
+              </label>
+            </div>
+          </section>
+        ) : (
+          <section className="panel-section">
+            <p className="hint">Changes inside a component apply to every copy of it.</p>
+            <div className="two-col">
+              <button className="btn" onClick={() => enterComponent(id)} data-testid="edit-component">
                 <Icon name="enter" /> Edit
               </button>
-              <button onClick={explodeSelection} data-testid="explode">
+              <button className="btn" onClick={explodeSelection}>
                 <Icon name="explode" /> Explode
               </button>
             </div>
-          </>
+          </section>
         )}
-      </section>
-      <section>
-        <h4>Position</h4>
-        <div className="xyz">
-          {['X', 'Y', 'Z'].map((a, i) => (
-            <LengthInput key={a} label={a} value={inst.position[i]} units={units} onCommit={(v) => setPos(i, v)} testId={`pos-${a}`} />
-          ))}
-        </div>
-        <h4>Rotation</h4>
-        <p className="hint mono">
-          {euler[0]}° / {euler[1]}° / {euler[2]}°
-        </p>
-        <RotateButtons />
-      </section>
-      <section>
-        <h4>Joints</h4>
-        <JointList filter={id} />
-      </section>
+        <section className="panel-section">
+          <SectionTitle>Position</SectionTitle>
+          <div className="pos-grid">
+            {(['X', 'Y', 'Z'] as const).map((a, i) => (
+              <label key={a} className="pos-chip">
+                <span>{a}</span>
+                <LengthInput value={inst.position[i]} units={units} onCommit={(v) => setPos(i, v)} testId={`pos-${a}`} ariaLabel={`Position ${a}`} />
+              </label>
+            ))}
+          </div>
+          <SectionTitle>
+            Rotation <span className="mono soft normal">
+              {euler[0]}° {euler[1]}° {euler[2]}°
+            </span>
+          </SectionTitle>
+          <div className="rot-grid">
+            {(['X', 'Y', 'Z'] as const).map((a, i) => (
+              <button key={a} className="btn" onClick={() => rotateSelection(i as 0 | 1 | 2, 1)} data-testid={`rot-${a}`}>
+                <Icon name="rotate" size={18} /> {a} 90°
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="panel-section">
+          <SectionTitle>Contacts</SectionTitle>
+          <Contacts id={id} />
+        </section>
+        <section className="panel-section">
+          <SectionTitle>Joints</SectionTitle>
+          <JointList filter={id} />
+        </section>
+      </div>
+      <div className="panel-foot stack">
+        {contacts.length > 0 && (
+          <button className="btn primary" onClick={() => joinWith((unjoined ?? contacts[0]).otherId)}>
+            <Icon name="join" /> Join to {(unjoined ?? contacts[0]).name}
+          </button>
+        )}
+        <button className="btn" onClick={makeComponentFromSelection}>
+          <Icon name="component" /> Make component
+        </button>
+      </div>
     </>
   );
 }
 
-function ProjectProps() {
-  const project = useStore((s) => s.project);
-  const commit = useStore((s) => s.commit);
+function MultiInspector({ count }: { count: number }) {
   return (
     <>
-      <section>
-        <h4>Project</h4>
-        <TextInput className="title-input" value={project.name} onCommit={(v) => commit(renameProject(useStore.getState().project, v))} />
-        <UnitsToggle />
-      </section>
-      <section>
-        <h4>Joints in this level</h4>
-        <JointList />
-      </section>
-      <section className="hint">
-        <h4>How to</h4>
-        <ul className="howto">
-          <li>Tap a piece to select it. Drag it to move — grab the top to slide on the floor, grab a side to move up/down.</li>
-          <li>Pieces snap face-to-face, flush edges and centres. Toggle snapping with the magnet.</li>
-          <li>Select two touching pieces (multi-select button or Shift) and tap Join.</li>
-          <li>Double-tap a component to edit it.</li>
-        </ul>
-      </section>
+      <div className="panel-head">
+        <div className="panel-title">{count} selected</div>
+        <small className="soft">Move them together, join two, or turn them into a component.</small>
+      </div>
+      <div className="panel-scroll">
+        <section className="panel-section stack">
+          {count === 2 && (
+            <button className="btn primary" onClick={startJoin}>
+              <Icon name="join" /> Join these two
+            </button>
+          )}
+          <button className="btn" onClick={makeComponentFromSelection}>
+            <Icon name="component" /> Make component
+          </button>
+          <button className="btn" onClick={selectConnected}>
+            <Icon name="connected" /> Select connected
+          </button>
+          <button className="btn" onClick={duplicateSelection}>
+            <Icon name="copy" /> Duplicate
+          </button>
+          <button className="btn danger" onClick={deleteSelection}>
+            <Icon name="trash" /> Delete
+          </button>
+        </section>
+        <section className="panel-section">
+          <SectionTitle>Rotate together</SectionTitle>
+          <div className="rot-grid">
+            {(['X', 'Y', 'Z'] as const).map((a, i) => (
+              <button key={a} className="btn" onClick={() => rotateSelection(i as 0 | 1 | 2, 1)}>
+                <Icon name="rotate" size={18} /> {a} 90°
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
     </>
   );
 }
 
-export function UnitsToggle() {
-  const units = useStore((s) => s.project.units);
-  const commit = useStore((s) => s.commit);
-  return (
-    <div className="seg">
-      {(['mm', 'in'] as Units[]).map((u) => (
-        <button key={u} className={units === u ? 'on' : ''} onClick={() => commit(setUnits(useStore.getState().project, u))} data-testid={`units-${u}`}>
-          {u === 'mm' ? 'Millimetres' : 'Inches'}
-        </button>
-      ))}
-    </div>
-  );
-}
+const GESTURES: [string, string, string][] = [
+  ['Move part', 'Drag part', 'Drag part'],
+  ['Orbit', 'Drag empty space', 'Drag empty space'],
+  ['Pan / zoom', 'Two fingers', 'Right-drag, wheel'],
+  ['Add to selection', 'Select + tool', 'Shift-click'],
+  ['Edit component', 'Double-tap', 'Double-click'],
+];
 
-function PropertiesTab() {
-  const selection = useStore((s) => s.selection);
-  if (selection.length === 1) return <SelectionProps key={selection[0]} id={selection[0]} />;
-  if (selection.length > 1)
-    return (
-      <>
-        <section>
-          <h4>{selection.length} selected</h4>
-          <div className="stack">
-            {selection.length === 2 && (
-              <button className="primary" onClick={startJoin}>
-                <Icon name="link" /> Join these two
-              </button>
-            )}
-            <button onClick={makeComponentFromSelection}>
-              <Icon name="cube" /> Make component
-            </button>
-            <button onClick={selectConnected}>
-              <Icon name="connected" /> Select connected
-            </button>
-            <button onClick={duplicateSelection}>
-              <Icon name="copy" /> Duplicate
-            </button>
-            <button className="danger" onClick={deleteSelection}>
-              <Icon name="trash" /> Delete
-            </button>
-          </div>
-          <h4>Rotate together</h4>
-          <RotateButtons />
+function ProjectInspector() {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  const asmId = useContextAssemblyId();
+  const asm = getAssembly(project, asmId);
+  return (
+    <>
+      <div className="panel-head">
+        <TextInput className="title-input" value={project.name} ariaLabel="Project name" onCommit={(v) => commit(renameProject(useStore.getState().project, v))} />
+        <small className="soft">
+          {asm.children.length} {asm.children.length === 1 ? 'item' : 'items'} · {asm.joints.length} joints at this level
+        </small>
+      </div>
+      <div className="panel-scroll">
+        <section className="panel-section">
+          <SectionTitle>Joints</SectionTitle>
+          <JointList />
         </section>
-      </>
-    );
-  return <ProjectProps />;
+        <section className="panel-section">
+          <SectionTitle>Gestures</SectionTitle>
+          <div className="gesture-table">
+            <span className="th">Action</span>
+            <span className="th">Touch</span>
+            <span className="th">Mouse</span>
+            {GESTURES.flat().map((g, i) => (
+              <span key={i}>{g}</span>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  );
 }
 
 // ------------------------------------------------------------------ cut list
 
-function CutListTab() {
+function CutList() {
   const project = useStore((s) => s.project);
+  const set = useStore((s) => s.set);
   const cl = useMemo(() => computeCutList(project), [project]);
   const u = project.units;
   const csv = () => {
     const rows = [['Qty', 'Name', 'Material', 'Length', 'Width', 'Thickness']];
-    for (const r of cl.parts) rows.push([String(r.qty), r.name, r.material, formatLength(r.length, u), formatLength(r.width, u), formatLength(r.thickness, u)]);
+    for (const r of cl.parts) rows.push([String(r.qty), r.name, MATERIALS[r.material]?.label ?? r.material, prettyLength(r.length, u), prettyLength(r.width, u), prettyLength(r.thickness, u)]);
     rows.push([]);
-    rows.push(['Qty', 'Fastener', 'Diameter', 'Length']);
-    for (const f of cl.fasteners) rows.push([String(f.qty), f.kind, `${f.diameter} mm`, `${f.length} mm`]);
+    rows.push(['Qty', 'Fastener', 'Diameter (mm)', 'Length (mm)']);
+    for (const f of cl.fasteners) rows.push([String(f.qty), f.kind, String(f.diameter), String(f.length)]);
     const text = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' }));
     a.download = `${project.name} cut list.csv`;
     a.click();
   };
   return (
     <>
-      <section>
-        <h4>Parts</h4>
-        {!cl.parts.length && <p className="empty">No parts.</p>}
-        {!!cl.parts.length && (
-          <table className="cutlist" data-testid="cutlist">
-            <thead>
-              <tr>
-                <th>Qty</th>
-                <th>Part</th>
-                <th>L × W × T</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cl.parts.map((r) => (
-                <tr key={r.key}>
-                  <td>{r.qty}</td>
-                  <td>
-                    {r.name}
-                    <small>{MATERIALS[r.material]?.label ?? r.material}</small>
-                  </td>
-                  <td className="mono">
-                    {formatLength(r.length, u, { suffix: false })} × {formatLength(r.width, u, { suffix: false })} × {formatLength(r.thickness, u)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p className="hint">Lengths include tenons and ends housed in dados.</p>
-      </section>
-      <section>
-        <h4>Hardware</h4>
-        {!cl.fasteners.length && <p className="empty">No fasteners.</p>}
-        <ul className="plain">
-          {cl.fasteners.map((f) => (
-            <li key={`${f.kind}${f.diameter}${f.length}`}>
-              {f.qty} × {f.kind === 'pocket' ? 'pocket screw' : f.kind} Ø{f.diameter} × {f.length} mm
-            </li>
-          ))}
-        </ul>
-        <p className="hint">
-          {cl.jointCount} joints{cl.brokenJoints ? `, ${cl.brokenJoints} broken` : ''}.
-        </p>
-        <button onClick={csv}>
-          <Icon name="download" /> Download CSV
+      <div className="panel-head row">
+        <div className="col grow">
+          <div className="panel-title">Cut list</div>
+          <small className="soft">Lengths include tenons and ends housed in dados</small>
+        </div>
+        <button className="icon-btn" aria-label="Close cut list" onClick={() => set({ rightTab: 'inspector' })}>
+          <Icon name="close" />
         </button>
-      </section>
+      </div>
+      <div className="panel-scroll">
+        <section className="panel-section">
+          <SectionTitle>Parts</SectionTitle>
+          {!cl.parts.length && <p className="empty">No parts yet.</p>}
+          {cl.parts.length > 0 && (
+            <div className="list-card" data-testid="cutlist">
+              {cl.parts.map((r) => (
+                <div key={r.key} className="list-row">
+                  <span className="qty">{r.qty}×</span>
+                  <div className="col grow min0">
+                    <span className="strong">{r.name}</span>
+                    <small className="soft">{MATERIALS[r.material]?.label ?? r.material}</small>
+                  </div>
+                  <span className="mono small right">
+                    {prettyLength(r.length, u, { suffix: false })} × {prettyLength(r.width, u, { suffix: false })} × {prettyLength(r.thickness, u)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="panel-section">
+          <SectionTitle>Hardware</SectionTitle>
+          {!cl.fasteners.length && <p className="empty">No fasteners.</p>}
+          {cl.fasteners.length > 0 && (
+            <div className="chips">
+              {cl.fasteners.map((f) => (
+                <span key={`${f.kind}${f.diameter}${f.length}`} className="tag">
+                  {f.qty} × {f.kind === 'pocket' ? 'pocket screw' : f.kind} <span className="mono">Ø{f.diameter} × {f.length} mm</span>
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="hint">
+            {cl.jointCount} joints{cl.brokenJoints ? ` · ${cl.brokenJoints} broken` : ''}
+          </p>
+        </section>
+      </div>
+      <div className="panel-foot">
+        <button className="btn" onClick={csv}>
+          <Icon name="export" /> Download CSV
+        </button>
+      </div>
     </>
   );
 }
 
 // ------------------------------------------------------------------ join panel
 
+function faceWord(ctx: JointContext, side: 'a' | 'b'): string {
+  const c = ctx.contact!;
+  let localAxis = c.axis as number;
+  if (side === 'b') {
+    const e = ctx.bToA.elements;
+    for (let j = 0; j < 3; j++) if (Math.abs(e[j * 4 + c.axis]) > 0.5) localAxis = j;
+  }
+  return localAxis === 0 ? 'end' : localAxis === 2 ? 'edge' : 'face';
+}
+
+function contactSentence(ctx: JointContext, units: Units) {
+  if (!ctx.aligned) return 'These parts are not square to each other';
+  if (!ctx.contact) return ctx.overlap ? 'The parts cross through each other' : 'The parts are not touching';
+  const kind = (d: { partType: string }) => (d.partType === 'board' ? 'a board' : 'a sheet');
+  const { u } = planeAxes(ctx.contact);
+  const len = ctx.contact.rect.max[u] - ctx.contact.rect.min[u];
+  const b = faceWord(ctx, 'b');
+  return `${b[0].toUpperCase()}${b.slice(1)} of ${kind(ctx.defB)} onto the ${faceWord(ctx, 'a')} of ${kind(ctx.defA)}, ${prettyLength(len, units)} of contact`;
+}
+
 function ParamInput({ field, value, units, onChange }: { field: ParamField; value: JointParams[string] | undefined; units: Units; onChange: (v: JointParams[string]) => void }) {
   switch (field.kind) {
     case 'length':
-      return <LengthInput label={field.label} value={typeof value === 'number' ? value : 0} units={units} min={field.min} onCommit={onChange} testId={`param-${field.key}`} />;
-    case 'int':
-    case 'number': {
-      const v = typeof value === 'number' ? value : 0;
-      const step = field.kind === 'int' ? 1 : 0.05;
-      const clampV = (x: number) => Math.min(field.max ?? Infinity, Math.max(field.min ?? -Infinity, Math.round(x / step) * step));
       return (
         <label className="field">
           <span>{field.label}</span>
-          <div className="stepper">
-            <button onClick={() => onChange(clampV(v - step))} aria-label="decrease">
-              −
-            </button>
-            <input
-              data-testid={`param-${field.key}`}
-              type="number"
-              inputMode="decimal"
-              value={field.kind === 'int' ? v : Math.round(v * 100) / 100}
-              step={step}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) onChange(clampV(n));
-              }}
-            />
-            <button onClick={() => onChange(clampV(v + step))} aria-label="increase">
-              +
-            </button>
-          </div>
+          <LengthInput value={typeof value === 'number' ? value : 0} units={units} min={field.min} onCommit={onChange} testId={`param-${field.key}`} />
+          {field.help && <small className="hint">{field.help}</small>}
         </label>
       );
-    }
+    case 'int':
+    case 'number':
+      return (
+        <div className="field">
+          <span>{field.label}</span>
+          <Stepper
+            label={field.label}
+            value={typeof value === 'number' ? value : 0}
+            min={field.min}
+            max={field.max}
+            step={field.kind === 'int' ? 1 : 0.05}
+            onChange={onChange}
+            testId={`param-${field.key}`}
+          />
+        </div>
+      );
     case 'bool':
       return (
-        <label className="field check">
-          <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
-          <span>{field.label}</span>
-        </label>
+        <button type="button" className={`pill-toggle ${value ? 'on' : ''}`} aria-pressed={!!value} onClick={() => onChange(!value)}>
+          {value && <Icon name="check" size={18} stroke={2.2} />} {field.label}
+        </button>
       );
     case 'select':
       return (
-        <label className="field">
+        <div className="field">
           <span>{field.label}</span>
-          <div className="seg">
-            {field.options!.map((o) => (
-              <button key={String(o.value)} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
-                {o.label}
-              </button>
-            ))}
-          </div>
-        </label>
+          <Segmented label={field.label} value={value as string | number} options={field.options!} onChange={onChange} />
+        </div>
       );
     case 'lengthList':
       return <LengthList field={field} value={Array.isArray(value) ? value : []} units={units} onChange={onChange} />;
@@ -383,14 +493,15 @@ function ParamInput({ field, value, units, onChange }: { field: ParamField; valu
 }
 
 function LengthList({ field, value, units, onChange }: { field: ParamField; value: number[]; units: Units; onChange: (v: number[]) => void }) {
-  const shown = value.map((v) => formatLength(v, units, { suffix: false })).join(', ');
+  const shown = value.map((v) => prettyLength(v, units, { suffix: false })).join(', ');
   const [text, setText] = useState(shown);
   return (
     <label className="field">
       <span>{field.label}</span>
       <input
+        className="num-input"
         value={text}
-        placeholder="auto"
+        placeholder="Even spacing (auto)"
         onChange={(e) => setText(e.target.value)}
         onBlur={() => {
           const parts = text.split(',').map((s) => s.trim()).filter(Boolean);
@@ -413,130 +524,247 @@ function JoinPanel() {
   const set = useStore((s) => s.set);
   const asmId = useContextAssemblyId();
   const ctx = useMemo(() => requestContext(project, asmId, join), [project, asmId, join]);
-  const pairs = useMemo(
-    () => (join.jointId ? [] : candidatePairs(project, asmId, join.instA, join.instB)),
-    [project, asmId, join.jointId, join.instA, join.instB],
-  );
+  const pairs = useMemo(() => (join.jointId ? [] : candidatePairs(project, asmId, join.instA, join.instB)), [project, asmId, join.jointId, join.instA, join.instB]);
   const update = (patch: Partial<typeof join>) => set({ join: { ...join, ...patch } });
   if (!ctx) {
     return (
-      <section>
-        <p className="err">The joined parts no longer exist.</p>
-        <button onClick={() => set({ join: null })}>Close</button>
-      </section>
+      <div className="panel-scroll">
+        <p className="danger-text">The joined parts no longer exist.</p>
+        <button className="btn" onClick={() => set({ join: null })}>
+          Close
+        </button>
+      </div>
     );
   }
   const options = jointOptions(ctx);
+  const available = options.filter((o) => !o.reason);
+  const unavailable = options.filter((o) => o.reason);
+  const suggested = suggestedJointType(ctx);
   const spec = JOINT_SPECS[join.type];
   const result = spec.compute(ctx, join.params);
-  const pick = (type: typeof join.type) => update({ type, params: JOINT_SPECS[type].defaults(ctx) });
-  const families = [
-    ['fastener', 'Fasteners & glue'],
-    ['housing', 'Housed joints'],
-    ['lap', 'Laps'],
-  ] as const;
-  const pathName = (path: string[]) => partName(project, asmId, path);
+  const bite = join.type === 'screws' || join.type === 'nails' ? fastenerBite(ctx, join.params) : null;
+  const count = result.ok ? (result.features.fasteners?.length ?? 0) : 0;
+  const pick = (type: JointType) => update({ type, params: JOINT_SPECS[type].defaults(ctx) });
+  const nameA = pathName(project, asmId, join.a.path).split(' › ').pop();
+  const nameB = pathName(project, asmId, join.b.path).split(' › ').pop();
+  const applyLabel = count ? `${join.jointId ? 'Update' : 'Apply'} join · ${count} ${spec.label.toLowerCase().replace(' / brads', '')}` : join.jointId ? 'Update join' : 'Apply join';
+
   return (
     <div className="join-panel" data-testid="join-panel">
-      <section>
-        <h4>{join.jointId ? 'Edit joint' : 'Join'}</h4>
-        <p className="hint">
-          {instanceLabel(project, asmId, join.instA)} + {instanceLabel(project, asmId, join.instB)}
-        </p>
-        {pairs.length > 1 && (
-          <label className="field">
-            <span>Touching parts</span>
-            <select
-              value={pairs.findIndex((p) => p.a.path.join() === join.a.path.join() && p.b.path.join() === join.b.path.join())}
-              onChange={(e) => {
-                const p = pairs[Number(e.target.value)];
-                if (!p) return;
-                const c = requestContext(project, asmId, p);
-                if (c) update({ a: p.a, b: p.b, params: JOINT_SPECS[join.type].defaults(c) });
-              }}
-            >
-              {pairs.map((p, i) => (
-                <option key={i} value={i}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div className="ab">
-          <div>
-            <span className="dot a" /> A: {pathName(join.a.path)} <small>(receives / gets cut)</small>
-          </div>
-          <div>
-            <span className="dot b" /> B: {pathName(join.b.path)}
-          </div>
-          <button onClick={() => set({ join: swapRequest(project, asmId, join) })} data-testid="swap-ab">
-            <Icon name="swap" /> Swap A / B
-          </button>
+      <div className="panel-head">
+        <div className="panel-title big">
+          {join.jointId ? 'Edit join' : 'Join'} {nameA} to {nameB}
         </div>
-      </section>
-      <section>
-        {families.map(([fam, label]) => (
-          <div key={fam}>
-            <h5>{label}</h5>
-            <div className="joint-types">
-              {options
-                .filter((o) => JOINT_SPECS[o.type].family === fam)
-                .map((o) => (
-                  <button
-                    key={o.type}
-                    className={`jt ${join.type === o.type ? 'on' : ''}`}
-                    disabled={!!o.reason}
-                    title={o.reason ?? JOINT_SPECS[o.type].description}
-                    onClick={() => pick(o.type)}
-                    data-testid={`jt-${o.type}`}
-                  >
-                    {JOINT_SPECS[o.type].label}
-                  </button>
-                ))}
+        <small className="soft">{contactSentence(ctx, project.units)}</small>
+      </div>
+      <div className="panel-scroll">
+        <section className="panel-section">
+          {pairs.length > 1 && (
+            <label className="field">
+              <span>Touching parts</span>
+              <div className="select-wrap">
+                <select
+                  value={pairs.findIndex((p) => p.a.path.join() === join.a.path.join() && p.b.path.join() === join.b.path.join())}
+                  onChange={(e) => {
+                    const p = pairs[Number(e.target.value)];
+                    const c = p && requestContext(project, asmId, p);
+                    if (c) update({ a: p.a, b: p.b, params: JOINT_SPECS[join.type].defaults(c) });
+                  }}
+                >
+                  {pairs.map((p, i) => (
+                    <option key={i} value={i}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevronDown" size={18} />
+              </div>
+            </label>
+          )}
+          <div className="ab-row">
+            <div className="col grow min0">
+              <span>
+                <span className="sq act" /> <b>A</b> {nameA} <small className="soft">receives / gets cut</small>
+              </span>
+              <span>
+                <span className="sq assist" /> <b>B</b> {nameB}
+              </span>
             </div>
+            <button className="btn small" onClick={() => set({ join: swapRequest(project, asmId, join) })} data-testid="swap-ab">
+              <Icon name="swap" size={18} /> Swap
+            </button>
           </div>
-        ))}
-        {options.filter((o) => o.reason).length > 0 && (
-          <details className="hint">
-            <summary>Why are some joints unavailable?</summary>
-            <ul>
-              {options
-                .filter((o) => o.reason)
-                .map((o) => (
-                  <li key={o.type}>
-                    <b>{JOINT_SPECS[o.type].label}:</b> {o.reason}
-                  </li>
-                ))}
-            </ul>
-          </details>
-        )}
-      </section>
-      <section>
-        <h4>{spec.label}</h4>
-        <p className="hint">{spec.description}</p>
-        {spec.fields.map((f) => (
-          <ParamInput
-            key={`${join.type}-${f.key}`}
-            field={f}
-            value={join.params[f.key]}
-            units={project.units}
-            onChange={(v) => update({ params: { ...join.params, [f.key]: v } })}
-          />
-        ))}
-        {spec.fields.length > 0 && (
-          <button className="link" onClick={() => update({ params: spec.defaults(ctx) })}>
-            Reset to defaults
-          </button>
-        )}
-        {!result.ok && <p className="err">⚠ {result.reason}</p>}
-      </section>
-      <div className="sticky-actions">
-        <button onClick={() => set({ join: null })} data-testid="join-cancel">
+        </section>
+        <section className="panel-section">
+          <SectionTitle>Method</SectionTitle>
+          <div className="method-grid" role="radiogroup" aria-label="Join method">
+            {available.map((o) => (
+              <button
+                key={o.type}
+                role="radio"
+                aria-checked={join.type === o.type}
+                className="method"
+                onClick={() => pick(o.type)}
+                data-testid={`jt-${o.type}`}
+              >
+                <span className="strong">{JOINT_SPECS[o.type].label}</span>
+                <span className={o.type === suggested ? 'act-text strong tiny' : 'soft tiny'}>{o.type === suggested ? 'Suggested' : JOINT_HINTS[o.type]}</span>
+              </button>
+            ))}
+          </div>
+          {unavailable.length > 0 && (
+            <div className="not-possible">
+              <span className="strong ink">Not possible for this contact</span>
+              {unavailable.map((o) => (
+                <span key={o.type}>
+                  <b>{JOINT_SPECS[o.type].label}</b> — {o.reason}
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="panel-section">
+          <SectionTitle>{spec.label}</SectionTitle>
+          <p className="hint">{spec.description}</p>
+          <div className="param-grid">
+            {spec.fields
+              .filter((f) => f.kind !== 'bool')
+              .map((f) => (
+                <ParamInput
+                  key={`${join.type}-${f.key}`}
+                  field={f}
+                  value={join.params[f.key]}
+                  units={project.units}
+                  onChange={(v) => update({ params: { ...join.params, [f.key]: v } })}
+                />
+              ))}
+          </div>
+          <div className="chips">
+            {spec.fields
+              .filter((f) => f.kind === 'bool')
+              .map((f) => (
+                <ParamInput key={f.key} field={f} value={join.params[f.key]} units={project.units} onChange={(v) => update({ params: { ...join.params, [f.key]: v } })} />
+              ))}
+          </div>
+          {bite && (
+            <div className={`bite ${bite.level}`}>
+              <Icon name={bite.level === 'ok' ? 'check' : 'warn'} size={16} stroke={2.2} />
+              <span>{bite.text}</span>
+            </div>
+          )}
+          {spec.fields.length > 0 && (
+            <button className="link-btn" onClick={() => update({ params: spec.defaults(ctx) })}>
+              Reset to suggested values
+            </button>
+          )}
+          {!result.ok && <p className="danger-text">{result.reason}</p>}
+        </section>
+      </div>
+      <div className="panel-foot two-col wide-second">
+        <button className="btn big" onClick={() => set({ join: null })} data-testid="join-cancel">
           Cancel
         </button>
-        <button className="primary" disabled={!result.ok} onClick={commitJoin} data-testid="join-apply">
-          <Icon name="check" /> {join.jointId ? 'Update joint' : 'Apply joint'}
+        <button className="btn big primary" disabled={!result.ok} onClick={commitJoin} data-testid="join-apply">
+          {applyLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ make component
+
+function MakeComponentPanel() {
+  const project = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const draft = useStore((s) => s.makeComponent)!;
+  const set = useStore((s) => s.set);
+  const asmId = useContextAssemblyId();
+  const summary = useMemo(() => {
+    const asm = getAssembly(project, asmId);
+    const sel = new Set(selection);
+    const groups = new Map<string, { name: string; detail: string; n: number }>();
+    for (const c of asm.children) {
+      if (!sel.has(c.id)) continue;
+      const d = project.definitions[c.defId];
+      if (!d) continue;
+      const detail =
+        d.kind === 'part'
+          ? `${prettyLength(d.thickness, project.units, { suffix: false })}×${prettyLength(d.width, project.units, { suffix: false })} · ${prettyLength(d.length, project.units)}`
+          : 'component';
+      const key = `${d.name}|${detail}`;
+      const g = groups.get(key) ?? { name: d.name, detail, n: 0 };
+      g.n++;
+      groups.set(key, g);
+    }
+    const inside = asm.joints.filter((j) => sel.has(j.a.path[0]) && sel.has(j.b.path[0]));
+    const byType = new Map<string, number>();
+    for (const j of inside) byType.set(j.type, (byType.get(j.type) ?? 0) + 1);
+    return { groups: [...groups.values()], joints: inside.length, byType: [...byType.entries()] };
+  }, [project, asmId, selection]);
+
+  return (
+    <div className="make-panel" data-testid="make-panel">
+      <div className="panel-head">
+        <div className="panel-title big">Make component</div>
+        <small className="soft">
+          {selection.length} {selection.length === 1 ? 'item' : 'items'} and the {summary.joints} {summary.joints === 1 ? 'joint' : 'joints'} between them
+        </small>
+      </div>
+      <div className="panel-scroll">
+        <section className="panel-section">
+          <label className="field">
+            <span>Name</span>
+            <input
+              className="text-input"
+              value={draft.name}
+              onChange={(e) => set({ makeComponent: { name: e.target.value } })}
+              onKeyDown={(e) => e.key === 'Enter' && commitMakeComponent()}
+              data-testid="component-name"
+              autoFocus
+            />
+          </label>
+        </section>
+        <section className="panel-section">
+          <SectionTitle>Contents</SectionTitle>
+          {!summary.groups.length && <p className="empty">Tap parts in the view to add them.</p>}
+          {summary.groups.length > 0 && (
+            <div className="list-card">
+              {summary.groups.map((g) => (
+                <div key={`${g.name}${g.detail}`} className="list-row">
+                  <span className="grow">{g.name}</span>
+                  <span className="mono small soft">{g.detail}</span>
+                  <span className="strong">×{g.n}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        {summary.byType.length > 0 && (
+          <section className="panel-section">
+            <SectionTitle>Joints inside</SectionTitle>
+            <div className="chips">
+              {summary.byType.map(([t, n]) => (
+                <span key={t} className="tag">
+                  {JOINT_SPECS[t as JointType]?.label ?? t} ×{n}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+        <section className="panel-section">
+          <button className="btn" onClick={selectConnected}>
+            <Icon name="connected" /> Select connected
+          </button>
+          <p className="hint">The selection becomes one copy you can move as a unit. Its outer faces snap and join like any part; editing it updates every copy.</p>
+        </section>
+      </div>
+      <div className="panel-foot two-col wide-second">
+        <button className="btn big" onClick={() => set({ makeComponent: null })}>
+          Cancel
+        </button>
+        <button className="btn big primary" disabled={!selection.length} onClick={commitMakeComponent} data-testid="create-component">
+          Create component
         </button>
       </div>
     </div>
@@ -548,34 +776,22 @@ function JoinPanel() {
 export function RightPanel() {
   const tab = useStore((s) => s.rightTab);
   const join = useStore((s) => s.join);
+  const make = useStore((s) => s.makeComponent);
+  const selection = useStore((s) => s.selection);
   const set = useStore((s) => s.set);
+  let body;
+  if (join) body = <JoinPanel />;
+  else if (make) body = <MakeComponentPanel />;
+  else if (tab === 'cutlist') body = <CutList />;
+  else if (selection.length === 1) body = <SingleInspector key={selection[0]} id={selection[0]} />;
+  else if (selection.length > 1) body = <MultiInspector count={selection.length} />;
+  else body = <ProjectInspector />;
   return (
-    <aside className="panel right">
-      {join ? (
-        <div className="tab-body">
-          <JoinPanel />
-        </div>
-      ) : (
-        <>
-          <nav className="tabs">
-            {(
-              [
-                ['properties', 'Properties'],
-                ['cutlist', 'Cut list'],
-              ] as const
-            ).map(([k, l]) => (
-              <button key={k} className={tab === k ? 'on' : ''} onClick={() => set({ rightTab: k })} data-testid={`tab-${k}`}>
-                {l}
-              </button>
-            ))}
-            <button className="icon-btn close-drawer" onClick={() => set({ rightOpen: false })} aria-label="Close panel">
-              <Icon name="close" />
-            </button>
-          </nav>
-          <div className="tab-body">{tab === 'properties' ? <PropertiesTab /> : <CutListTab />}</div>
-        </>
-      )}
+    <aside className={`right-panel ${join ? 'wide' : ''}`} aria-label={join ? 'Join settings' : 'Inspector'}>
+      <button className="icon-btn drawer-close show-narrow" aria-label="Close panel" onClick={() => set({ rightOpen: false })}>
+        <Icon name="close" />
+      </button>
+      {body}
     </aside>
   );
 }
-

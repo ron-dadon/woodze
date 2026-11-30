@@ -1,0 +1,499 @@
+/**
+ * Editor chrome (design: "1 · Workspace"): header, tool rail and the overlays
+ * that float over the 3D viewport.
+ */
+import { useMemo } from 'react';
+import { useStore, useContextAssemblyId, getContextAssemblyId, type ViewDir } from '../store/useStore';
+import { getAssembly } from '../model/geometry';
+import { JOINT_SPECS, planeAxes } from '../model/joints';
+import { prettyLength } from '../model/units';
+import { setUnits } from '../model/project';
+import type { SnapGuide } from '../model/snapping';
+import { Icon } from './Icon';
+import { Segmented } from './controls';
+import {
+  contactsOf,
+  deleteSelection,
+  duplicateSelection,
+  exitContext,
+  explodeSelection,
+  exportProject,
+  goToProjects,
+  joinWith,
+  makeComponentFromSelection,
+  rotateSelection,
+  selectConnected,
+  startJoin,
+} from './actions';
+import { enterComponent } from '../viewport/interaction';
+import { instanceLabel, requestContext } from './joinLogic';
+
+// ------------------------------------------------------------------ header
+
+function saveLabel(state: string) {
+  switch (state) {
+    case 'saved':
+      return 'Saved in this browser';
+    case 'saving':
+      return 'Saving…';
+    case 'error':
+      return 'Couldn’t save — export a file to be safe';
+    default:
+      return 'Unsaved changes';
+  }
+}
+
+export function Header() {
+  const name = useStore((s) => s.project.name);
+  const units = useStore((s) => s.project.units);
+  const saveState = useStore((s) => s.saveState);
+  const canUndo = useStore((s) => s.past.length > 0);
+  const canRedo = useStore((s) => s.future.length > 0);
+  const join = useStore((s) => s.join);
+  const make = useStore((s) => s.makeComponent);
+  const selCount = useStore((s) => s.selection.length);
+  const rightOpen = useStore((s) => s.rightOpen);
+  const s = useStore.getState;
+
+  if (join) {
+    return (
+      <header className="header">
+        <div className="mode-pill">
+          <Icon name="join" size={18} /> Join mode
+        </div>
+        <div className="project-title">{name}</div>
+        <div className="grow" />
+        <span className="header-note hide-narrow">The rest of the model is locked until you apply or cancel</span>
+        <button className="icon-btn show-narrow" aria-label="Show join settings" onClick={() => s().set({ rightOpen: !rightOpen })}>
+          <Icon name="cutlist" />
+        </button>
+      </header>
+    );
+  }
+
+  return (
+    <header className="header">
+      <button className="icon-btn" aria-label="All projects" title="All projects" onClick={() => void goToProjects()} data-testid="projects">
+        <Icon name="back" size={22} />
+      </button>
+      <div className="title-block">
+        <div className="project-title">{name}</div>
+        <div className={`save-status ${saveState}`} data-testid="save-state">
+          <span className="dot" />
+          <span>{saveLabel(saveState)}</span>
+        </div>
+      </div>
+      <div className="grow" />
+      {make && (
+        <div className="act-pill hide-narrow">
+          {selCount} {selCount === 1 ? 'part' : 'parts'} selected
+          <button className="link-btn" onClick={() => s().select([])}>
+            Clear
+          </button>
+        </div>
+      )}
+      <div className="header-tools">
+        <button className="icon-btn" disabled={!canUndo} onClick={() => s().undo()} aria-label="Undo" title="Undo (Ctrl+Z)" data-testid="undo">
+          <Icon name="undo" size={22} />
+        </button>
+        <button className="icon-btn" disabled={!canRedo} onClick={() => s().redo()} aria-label="Redo" title="Redo (Ctrl+Shift+Z)" data-testid="redo">
+          <Icon name="redo" size={22} />
+        </button>
+        <Segmented
+          label="Units"
+          value={units}
+          options={[
+            { value: 'in', label: 'in' },
+            { value: 'mm', label: 'mm' },
+          ]}
+          onChange={(u) => s().commit(setUnits(s().project, u))}
+          testIdPrefix="units"
+        />
+        <button className="btn hide-narrow" onClick={exportProject} data-testid="export">
+          <Icon name="export" /> Export
+        </button>
+        <button className="icon-btn show-narrow" aria-label="Details" title="Details" onClick={() => s().set({ rightOpen: !rightOpen })} data-testid="toggle-inspector">
+          <Icon name="cutlist" />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+// ------------------------------------------------------------------ tool rail
+
+function RailButton({
+  icon,
+  label,
+  on,
+  disabled,
+  onClick,
+  testId,
+}: {
+  icon: string;
+  label: string;
+  on?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  testId?: string;
+}) {
+  return (
+    <button className={`rail-btn ${on ? 'on' : ''}`} aria-pressed={on} disabled={disabled} onClick={onClick} data-testid={testId}>
+      <Icon name={icon} size={24} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function ToolRail() {
+  const multi = useStore((s) => s.multiSelect);
+  const sel = useStore((s) => s.selection.length);
+  const leftPanel = useStore((s) => s.leftPanel);
+  const rightTab = useStore((s) => s.rightTab);
+  const join = useStore((s) => s.join);
+  const s = useStore.getState;
+  const locked = !!join;
+  return (
+    <nav className="rail" aria-label="Tools">
+      <RailButton icon="select" label="Select" on={!multi} disabled={locked} onClick={() => s().set({ multiSelect: false })} testId="tool-select" />
+      <RailButton icon="selectPlus" label="Select +" on={multi} disabled={locked} onClick={() => s().set({ multiSelect: true })} testId="multi" />
+      <RailButton icon="rotate" label="Rotate" disabled={locked || !sel} onClick={() => rotateSelection(1, 1)} testId="tool-rotate" />
+      <div className="rail-sep" />
+      <RailButton icon="addPart" label="Add part" disabled={locked} onClick={() => s().set({ newPartOpen: true })} testId="tool-add" />
+      <RailButton icon="join" label="Join" disabled={locked || !sel} onClick={joinFromSelection} testId="tool-join" />
+      <RailButton icon="component" label="Component" disabled={locked || !sel} onClick={makeComponentFromSelection} testId="tool-component" />
+      <div className="rail-grow" />
+      <RailButton
+        icon="scene"
+        label="Scene"
+        on={leftPanel === 'scene'}
+        disabled={locked}
+        onClick={() => s().set({ leftPanel: leftPanel === 'scene' ? null : 'scene' })}
+        testId="tool-scene"
+      />
+      <RailButton
+        icon="library"
+        label="Library"
+        on={leftPanel === 'library'}
+        disabled={locked}
+        onClick={() => s().set({ leftPanel: leftPanel === 'library' ? null : 'library' })}
+        testId="tool-library"
+      />
+      <RailButton
+        icon="cutlist"
+        label="Cut list"
+        on={rightTab === 'cutlist'}
+        disabled={locked}
+        onClick={() => s().set({ rightTab: rightTab === 'cutlist' ? 'inspector' : 'cutlist', rightOpen: true })}
+        testId="tool-cutlist"
+      />
+    </nav>
+  );
+}
+
+/** Join button logic: two selected → join them; one selected → join with its first unjoined contact. */
+export function joinFromSelection() {
+  const st = useStore.getState();
+  if (st.selection.length === 1) {
+    const contacts = contactsOf(st.project, getContextAssemblyId(), st.selection[0]);
+    const target = contacts.find((c) => !c.joints.length) ?? contacts[0];
+    if (target) joinWith(target.otherId);
+    else st.toast('Nothing is touching this part. Drag it against another one first — it snaps.', 'error');
+    return;
+  }
+  startJoin();
+}
+
+// ------------------------------------------------------------------ overlays
+
+const SNAP_LABEL: Record<SnapGuide['kind'], string> = {
+  face: 'face to face',
+  floor: 'on the floor',
+  edge: 'flush edges',
+  center: 'centred',
+  grid: 'grid',
+};
+
+function SnapChip() {
+  const drag = useStore((s) => s.drag);
+  const snapping = useStore((s) => s.snapping);
+  if (!drag) return null;
+  const guides = drag.guides.filter((g) => g.kind !== 'grid');
+  if (!snapping) return <div className="chip neutral">Snapping off</div>;
+  if (!guides.length) return <div className="chip neutral">Drag against a part to snap</div>;
+  const main = guides[0];
+  const aligned = guides.filter((g) => g.kind === 'edge' || g.kind === 'center').length;
+  return (
+    <div className="chip assist" data-testid="snap-chip">
+      <Icon name="magnet" />
+      <span>Snap: {SNAP_LABEL[main.kind]}</span>
+      {guides.length > 1 && (
+        <span className="mono soft">
+          {guides.length} axes{aligned ? ` · aligned ${aligned} edge${aligned > 1 ? 's' : ''}` : ''}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ViewGroup() {
+  const view = useStore((s) => s.view);
+  const snapping = useStore((s) => s.snapping);
+  const xray = useStore((s) => s.xray);
+  const s = useStore.getState;
+  const views: [ViewDir, string][] = [
+    ['3d', '3D'],
+    ['front', 'Front'],
+    ['top', 'Top'],
+    ['side', 'Side'],
+  ];
+  return (
+    <div className="view-group" role="group" aria-label="View">
+      {views.map(([v, l]) => (
+        <button
+          key={v}
+          aria-pressed={view === v}
+          className={view === v ? 'on' : ''}
+          onClick={() => s().set({ view: v, frameRequest: s().frameRequest + 1 })}
+          data-testid={`view-${v}`}
+        >
+          {l}
+        </button>
+      ))}
+      <div className="vg-sep" />
+      <button aria-label="Fit all parts in view" title="Fit all" onClick={() => s().set({ frameRequest: s().frameRequest + 1 })}>
+        <Icon name="fit" />
+      </button>
+      <button aria-label="Snapping" title="Snapping" aria-pressed={snapping} className={snapping ? 'on-soft' : ''} onClick={() => s().set({ snapping: !snapping })} data-testid="snap">
+        <Icon name="magnet" />
+      </button>
+      <button aria-label="X-ray" title="X-ray: see fasteners and hidden cuts" aria-pressed={xray} className={xray ? 'on-soft' : ''} onClick={() => s().set({ xray: !xray })} data-testid="xray">
+        <Icon name="eye" />
+      </button>
+    </div>
+  );
+}
+
+function SelectionToolbar() {
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
+  const asmId = useContextAssemblyId();
+  const info = useMemo(() => {
+    if (selection.length !== 1) return null;
+    const contacts = contactsOf(project, asmId, selection[0]);
+    return { contacts, unjoined: contacts.filter((c) => !c.joints.length).length };
+  }, [project, asmId, selection]);
+  if (!selection.length) return null;
+  const one = selection.length === 1 ? getAssembly(project, asmId).children.find((c) => c.id === selection[0]) : undefined;
+  const isComp = !!one && project.definitions[one.defId]?.kind === 'assembly';
+  const title = one ? instanceLabel(project, asmId, one.id) : `${selection.length} selected`;
+  const sub = info
+    ? info.contacts.length
+      ? `Touching ${info.contacts.length} ${info.contacts.length === 1 ? 'part' : 'parts'} · ${info.unjoined ? `${info.unjoined} not joined` : 'all joined'}`
+      : 'Not touching anything'
+    : selection.length === 2
+      ? 'Ready to join'
+      : 'Move, copy or make a component';
+  const canJoin = selection.length === 2 || (info?.contacts.length ?? 0) > 0;
+  return (
+    <div className="sel-toolbar" role="toolbar" aria-label="Selection actions" data-testid="action-bar">
+      <div className="sel-title">
+        <span>{title}</span>
+        <small>{sub}</small>
+      </div>
+      <button aria-label="Rotate 90°" title="Rotate 90° (R)" onClick={() => rotateSelection(1, 1)}>
+        <Icon name="rotate" />
+      </button>
+      <button aria-label="Duplicate" title="Duplicate (Ctrl+D)" onClick={duplicateSelection} data-testid="duplicate">
+        <Icon name="copy" />
+      </button>
+      {selection.length > 1 && (
+        <button aria-label="Select connected" title="Select connected" onClick={selectConnected}>
+          <Icon name="connected" />
+        </button>
+      )}
+      {isComp && (
+        <>
+          <button aria-label="Edit component" title="Edit component" onClick={() => enterComponent(one!.id)}>
+            <Icon name="enter" />
+          </button>
+          <button aria-label="Explode component" title="Explode into parts" onClick={explodeSelection} data-testid="explode">
+            <Icon name="explode" />
+          </button>
+        </>
+      )}
+      <button aria-label="Delete" title="Delete (Del)" onClick={deleteSelection} data-testid="delete">
+        <Icon name="trash" />
+      </button>
+      {selection.length > 1 && (
+        <button className="sel-secondary" onClick={makeComponentFromSelection} data-testid="make-component">
+          <Icon name="component" /> <span className="hide-phone">Component</span>
+        </button>
+      )}
+      <button className="sel-primary" disabled={!canJoin} onClick={joinFromSelection} data-testid="join">
+        <Icon name="join" /> Join…
+      </button>
+    </div>
+  );
+}
+
+function JoinChips() {
+  const join = useStore((s) => s.join);
+  const project = useStore((s) => s.project);
+  const asmId = useContextAssemblyId();
+  if (!join) return null;
+  const leafName = (path: string[]) => {
+    let a = asmId;
+    let name = '?';
+    let detail = '';
+    for (const id of path) {
+      const asm = project.definitions[a];
+      if (!asm || asm.kind !== 'assembly') break;
+      const inst = asm.children.find((c) => c.id === id);
+      const d = inst && project.definitions[inst.defId];
+      if (!d) break;
+      name = inst?.name ?? d.name;
+      if (d.kind === 'part') detail = `${d.material === 'plywood' ? 'Birch ply' : d.material[0].toUpperCase() + d.material.slice(1)} ${prettyLength(d.thickness, project.units)}`;
+      a = d.id;
+    }
+    return { name, detail };
+  };
+  const A = leafName(join.a.path);
+  const B = leafName(join.b.path);
+  return (
+    <div className="join-chips">
+      <div className="chip light">
+        <span className="sq act" />
+        <b>{A.name}</b>
+        <span className="soft">A · {A.detail}</span>
+      </div>
+      <div className="chip light">
+        <span className="sq assist" />
+        <b>{B.name}</b>
+        <span className="soft">B · {B.detail}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Join mode: the contact face drawn flat with fastener positions (design: Join › Contact face). */
+function ContactStrip() {
+  const join = useStore((s) => s.join);
+  const project = useStore((s) => s.project);
+  const asmId = useContextAssemblyId();
+  const data = useMemo(() => {
+    if (!join) return null;
+    const ctx = requestContext(project, asmId, join);
+    if (!ctx?.contact) return null;
+    const spec = JOINT_SPECS[join.type];
+    if (spec.family !== 'fastener') return null;
+    const res = spec.compute(ctx, join.params);
+    if (!res.ok) return null;
+    const c = ctx.contact;
+    const { u, v } = planeAxes(c);
+    const len = c.rect.max[u] - c.rect.min[u];
+    const wid = c.rect.max[v] - c.rect.min[v];
+    // fastener crossing point with the contact plane
+    const pts = (res.features.fasteners ?? []).map((f) => {
+      const t = (c.plane - f.start[c.axis]) / (f.end[c.axis] - f.start[c.axis] || 1);
+      const at = (i: number) => f.start[i] + (f.end[i] - f.start[i]) * t;
+      return { x: (at(u) - c.rect.min[u]) / len, y: (at(v) - c.rect.min[v]) / wid, mm: at(u) - c.rect.min[u] };
+    });
+    pts.sort((a, b) => a.x - b.x);
+    return { len, wid, pts };
+  }, [join, project, asmId]);
+  if (!join || !data) return null;
+  const u = project.units;
+  const xs = [...new Set(data.pts.map((p) => Math.round(p.mm * 10) / 10))];
+  const labels: { from: number; to: number; text: string }[] = [];
+  if (xs.length) labels.push({ from: 0, to: xs[0] / data.len, text: prettyLength(xs[0], u) });
+  if (xs.length > 1) labels.push({ from: xs[0] / data.len, to: xs[1] / data.len, text: prettyLength(xs[1] - xs[0], u) });
+  return (
+    <section className="contact-strip" aria-label="Contact face">
+      <div className="cs-head">
+        <h2>Contact face</h2>
+        <span className="mono soft">
+          {prettyLength(data.len, u)} × {prettyLength(data.wid, u)}
+        </span>
+        <span className="grow" />
+        <span className="soft small hide-narrow">Set exact spots with “Manual positions”</span>
+      </div>
+      <div className="cs-body">
+        {labels.map((l, i) => (
+          <div key={i} className="cs-label" style={{ left: `${l.from * 100}%`, width: `${(l.to - l.from) * 100}%` }}>
+            {l.text}
+          </div>
+        ))}
+        <div className="cs-face">
+          {data.pts.map((p, i) => (
+            <span key={i} className="cs-dot" style={{ left: `${p.x * 100}%`, top: `${Math.min(0.85, Math.max(0.15, p.y)) * 100}%` }} />
+          ))}
+        </div>
+        <div className="cs-ends mono">
+          <span>0</span>
+          <span>{prettyLength(data.len, u)}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ContextBanner() {
+  const contextPath = useStore((s) => s.contextPath);
+  const project = useStore((s) => s.project);
+  if (!contextPath.length) return null;
+  let asmId = project.rootId;
+  const names: string[] = [];
+  for (const id of contextPath) {
+    const asm = project.definitions[asmId];
+    if (!asm || asm.kind !== 'assembly') break;
+    const inst = asm.children.find((c) => c.id === id);
+    const d = inst && project.definitions[inst.defId];
+    if (!d) break;
+    names.push(d.name);
+    asmId = d.id;
+  }
+  return (
+    <div className="context-banner">
+      <Icon name="component" />
+      <span>
+        Editing <b>{names.join(' › ')}</b> — changes apply to every copy
+      </span>
+      <button className="btn primary small" onClick={() => exitContext(contextPath.length)} data-testid="exit-context">
+        Done
+      </button>
+    </div>
+  );
+}
+
+export function ViewportOverlays() {
+  const join = useStore((s) => s.join);
+  const make = useStore((s) => s.makeComponent);
+  const drag = useStore((s) => s.drag);
+  const hasSelection = useStore((s) => s.selection.length > 0);
+  return (
+    <>
+      <div className="ov-top-left">
+        {drag ? <SnapChip /> : join ? <JoinChips /> : make ? (
+          <div className="chip light">
+            <b>Tap parts to add or remove</b>
+            <span className="soft hide-narrow">· or use Select connected</span>
+          </div>
+        ) : null}
+      </div>
+      <div className="ov-top-right">
+        <ViewGroup />
+      </div>
+      <div className="ov-top-center">
+        <ContextBanner />
+      </div>
+      {!join && !make && !hasSelection && (
+        <div className="ov-hint hide-narrow">
+          <span>Drag a part to move it · drag empty space to orbit · two fingers to pan and zoom</span>
+          <span>Grab a top face to slide on the floor, a side face to lift · double-tap a component to edit it</span>
+        </div>
+      )}
+      <div className="ov-bottom">{join ? <ContactStrip /> : !make && <SelectionToolbar />}</div>
+    </>
+  );
+}
