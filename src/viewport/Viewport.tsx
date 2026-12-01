@@ -281,7 +281,7 @@ function InteractionBinder({ controls }: { controls: React.RefObject<OrbitContro
   useEffect(() => {
     setInteractionEnv({ camera, dom: gl.domElement, controls: controls.current, scene });
     // dev-only handle for automated verification (move the camera from scripts)
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__woodlerView = { camera, controls: controls.current };
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__woodzeView = { camera, controls: controls.current };
     return () => setInteractionEnv(null);
     // setInteractionEnv in deps: a hot reload of interaction.ts gives a fresh module
     // (env = null) and this effect must bind it again (dev only; stable in prod)

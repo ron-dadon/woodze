@@ -1,5 +1,5 @@
 /*
- * Woodler UI — built on the "Kerf" design canvas (Foundations artboard):
+ * Woodze UI — built on the "Kerf" design canvas (Foundations artboard):
  * warm workshop chrome around a neutral viewport. Orange means "this is what
  * you're acting on"; blue means "the app is helping you". 4px spacing grid,
  * touch targets 44 (min) / 48 (default) / 52 (primary).
@@ -2034,4 +2034,13 @@ select {
 }
 .list-row.broken.hovered {
   box-shadow: inset 3px 0 0 #dc2626;
+}
+
+/* Woodze app icon tile (the W of four boards on ink) */
+.logo-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  background: #1f1c18;
 }

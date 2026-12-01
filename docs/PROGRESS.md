@@ -509,3 +509,18 @@ in the contact strip.
 * **Browser**: three stacked boards, two screw joints; hovering the second
   row tinted top board orange, middle blue, bottom see-through, screws shown
   through the wood; moving away cleared it. 90 tests pass.
+
+## Session 17 — 2026-12-01 (morning) — renamed to Woodze, new logo
+
+**Request**: use the logo from the design canvas (artboard "7 · Woodze logo")
+and rename the app to Woodze.
+
+* Logo: `Logo` (ink tile) + `LogoMark` in `Icon.tsx`, polygons copied from the
+  artboard (regular cut, and the heavier small-size cut below 32 px);
+  `.logo-tile`; `public/favicon.svg` replaced (it was still Vite's default).
+* Name: page title, loading text, Projects page brand and drop-zone text,
+  package name, launch config, file format (`woodze-project`, `.woodze.json`),
+  error messages, dev handles (`window.__woodze`, `__woodzeView`), docs.
+* Kept on purpose: the IndexedDB name `woodler` (renaming would orphan saved
+  projects); old `woodler-project` files still import (`LEGACY_FILE_FORMATS`,
+  1 new test → 91 pass). The repo folder is still `woodler/`.

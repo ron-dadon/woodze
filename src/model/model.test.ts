@@ -342,8 +342,8 @@ describe('file format', () => {
   });
   it('rejects garbage with readable errors', () => {
     expect(() => parseProjectFile('nope')).toThrow(/JSON/);
-    expect(() => parseProjectFile('{"a":1}')).toThrow(/Woodler/);
-    expect(() => parseProjectFile(JSON.stringify({ format: 'woodler-project', version: 99, project: {} }))).toThrow(/newer/);
+    expect(() => parseProjectFile('{"a":1}')).toThrow(/Woodze/);
+    expect(() => parseProjectFile(JSON.stringify({ format: 'woodze-project', version: 99, project: {} }))).toThrow(/newer/);
     const bad = JSON.parse(serializeProject(createProject()));
     bad.project.rootId = 'missing';
     expect(() => parseProjectFile(JSON.stringify(bad))).toThrow(/Root/);
@@ -586,5 +586,16 @@ describe('Shift-drag axis lock', () => {
     expect(dominantFloorAxis([30, 0, -10])).toBe(0);
     expect(dominantFloorAxis([5, 40, -12])).toBe(2);
     expect(dominantFloorAxis([-50, 0, 49])).toBe(0);
+  });
+});
+
+describe('rename to Woodze', () => {
+  it('still imports files exported as Woodler', async () => {
+    const { parseProjectFile, serializeProject } = await import('./fileFormat');
+    const { createProject } = await import('./project');
+    const text = serializeProject(createProject('Old one'));
+    expect(JSON.parse(text).format).toBe('woodze-project');
+    const legacy = text.replace('"woodze-project"', '"woodler-project"');
+    expect(parseProjectFile(legacy).name).toBe('Old one');
   });
 });

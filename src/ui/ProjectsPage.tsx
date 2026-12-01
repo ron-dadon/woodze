@@ -129,7 +129,7 @@ export function ProjectsPage() {
         <div className="row">
           <Logo />
           <div className="col">
-            <span className="brand">Woodler</span>
+            <span className="brand">Woodze</span>
             <span className="soft small">Design it in wood before you cut it</span>
           </div>
         </div>
@@ -183,7 +183,7 @@ export function ProjectsPage() {
       <FilePickButton className={`drop-zone ${dragOver ? 'over' : ''}`} onFile={(f) => void importProjectFile(f)}>
         <Icon name="drop" size={28} stroke={1.6} />
         <span className="col">
-          <span className="strong ink">Drop a .woodler.json file here, or tap to choose one</span>
+          <span className="strong ink">Drop a .woodze.json file here, or tap to choose one</span>
           <span className="small">Opens as a new project. Its components come with it.</span>
         </span>
       </FilePickButton>

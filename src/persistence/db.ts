@@ -22,10 +22,12 @@ export interface MetaRow {
   value: string;
 }
 
-class WoodlerDB extends Dexie {
+class WoodzeDB extends Dexie {
   projects!: Table<ProjectRow, string>;
   meta!: Table<MetaRow, string>;
   constructor() {
+    // the database keeps its pre-rename name: renaming it would orphan every
+    // project already saved in this browser
     super('woodler');
     this.version(1).stores({
       projects: 'id, name, updatedAt',
@@ -34,7 +36,7 @@ class WoodlerDB extends Dexie {
   }
 }
 
-export const db = new WoodlerDB();
+export const db = new WoodzeDB();
 
 /** Leaf parts placed in the scene (component copies counted) and library components. */
 export function projectStats(p: Project): { parts: number; components: number } {

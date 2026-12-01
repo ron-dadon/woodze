@@ -1,4 +1,6 @@
-# Woodler — Technical Design
+# Woodze — Technical Design
+
+_Named **Woodler** until Session 17; the app, files and docs now say Woodze._
 
 Browser-only 3D app for designing wood projects: create boards and panels, snap
 them together, join them with real woodworking joints, group them into reusable
@@ -324,7 +326,8 @@ pointer-up.
 
 ## 8. Persistence
 
-* **IndexedDB (Dexie)** database `woodler`, tables:
+* **IndexedDB (Dexie)** database `woodler` (kept after the rename to Woodze —
+  renaming the database would orphan projects already saved), tables:
   * `projects` — `{ id, name, updatedAt, data: Project }`
   * `meta` — `{ key, value }` (last opened project id)
 * Autosave: debounced 800 ms after each commit; title shows "Saved / Saving…".
@@ -333,28 +336,34 @@ pointer-up.
 
 ## 9. File format
 
-`*.woodler.json` — plain JSON, human readable, diff-able in git:
+`*.woodze.json` — plain JSON, human readable, diff-able in git:
 
 ```json
 {
-  "format": "woodler-project",
+  "format": "woodze-project",
   "version": 1,
   "exportedAt": "2026-11-30T12:00:00.000Z",
-  "app": "woodler 0.1.0",
+  "app": "woodze 0.1.0",
   "project": { "...": "Project object as in §3" }
 }
 ```
 
 Import: parse → zod schema → version migration hook → referential integrity
 check (all `defId`s exist, no cycles, root exists) → new project id (never
-overwrite silently).
+overwrite silently). Files from before the rename (`"format": "woodler-project"`,
+`*.woodler.json`) still import (`LEGACY_FILE_FORMATS`).
 
 ## 10. UI / UX (tablet-first)
 
 The visual design comes from the "Kerf — 3D woodworking app" design canvas
 (claude.ai artifact, 6 artboards: Workspace, Join, New part, Make component +
 library, Projects, Foundations). We kept the product name **Woodler** and
-adopted everything else.
+adopted everything else. In Session 17 the product was renamed **Woodze** and
+got its own logo from the same canvas (artboard "7 · Woodze logo"): a W of four
+boards with square-sawn ends and three mitered seams, light `#E7BE86` / dark
+`#B07A45` wood alternating on an ink `#1F1C18` tile, plus the name in Space
+Grotesk Bold. `Logo` / `LogoMark` in `src/ui/Icon.tsx` (heavier small-size cut
+below 32 px), `public/favicon.svg`.
 
 **Foundations**
 * Tokens (`src/index.css :root`): ground `#F4F1EB`, panel `#FBFAF7`, viewport

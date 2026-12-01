@@ -1,4 +1,4 @@
-# Woodler — Plan
+# Woodze — Plan
 
 ## Goal (v1)
 Pure-frontend, tablet-friendly 3D designer for wood projects. Requirements from the
@@ -13,7 +13,7 @@ product owner, and how v1 meets each:
 | R5 | Convert selected parts / connected parts to reusable components | Make component, Select connected, component library, insert, edit, explode |
 | R6 | Components' faces & edges behave like parts (joinable) | Unified model: parts and components are definitions placed by instances; joints address leaf parts by path |
 | R7 | Save / load projects locally | IndexedDB (Dexie) with autosave; project browser |
-| R8 | Export / import to files | `.woodler.json` versioned + zod-validated |
+| R8 | Export / import to files | `.woodze.json` versioned + zod-validated |
 | R9 | Tablet & touch friendly | Touch orbit/pinch, drag-on-face moving, ≥44 px targets, multi-select toggle, responsive drawers |
 
 Extras that make it usable: undo/redo, cut list (incl. tenon/dado length

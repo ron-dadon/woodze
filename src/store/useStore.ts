@@ -252,5 +252,5 @@ export function getContextAssemblyId(): string {
 
 // expose for debugging / automated verification in dev
 if (import.meta.env.DEV && typeof window !== 'undefined') {
-  (window as unknown as { __woodler: typeof useStore }).__woodler = useStore;
+  (window as unknown as { __woodze: typeof useStore }).__woodze = useStore;
 }

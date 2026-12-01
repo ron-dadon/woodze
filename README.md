@@ -1,7 +1,7 @@
-# Woodler
+# Woodze
 
 Browser-based 3D designer for wood projects. Pure frontend — no backend, projects
-live in your browser (IndexedDB) and can be exported / imported as `.woodler.json`
+live in your browser (IndexedDB) and can be exported / imported as `.woodze.json` (older `.woodler.json` files still import)
 files. Tablet & touch friendly.
 
 ## What you can do

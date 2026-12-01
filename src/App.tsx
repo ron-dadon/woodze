@@ -53,7 +53,7 @@ export default function App() {
     [],
   );
 
-  if (!ready) return <div className="loading">Loading Woodler…</div>;
+  if (!ready) return <div className="loading">Loading Woodze…</div>;
   return (
     <>
       {screen === 'projects' ? <ProjectsPage /> : <Editor />}

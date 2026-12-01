@@ -1,5 +1,5 @@
 /**
- * `.woodler.json` file format (docs/DESIGN.md §9). Imports are untrusted: validate
+ * `.woodze.json` file format (docs/DESIGN.md §9). Imports are untrusted: validate
  * shape with zod, migrate by version, then check referential integrity.
  */
 import { z } from 'zod';
@@ -7,9 +7,11 @@ import { newId } from './ids';
 import { gcDefinitions } from './project';
 import type { Project } from './types';
 
-export const FILE_FORMAT = 'woodler-project';
+export const FILE_FORMAT = 'woodze-project';
+/** Files exported before the rename to Woodze (Session 17) still import. */
+export const LEGACY_FILE_FORMATS = ['woodler-project'] as const;
 export const FILE_VERSION = 1;
-export const FILE_EXTENSION = '.woodler.json';
+export const FILE_EXTENSION = '.woodze.json';
 
 const finite = z.number().finite();
 const vec3 = z.tuple([finite, finite, finite]);
@@ -66,14 +68,14 @@ const projectSchema = z.object({
 });
 
 const fileSchema = z.object({
-  format: z.literal(FILE_FORMAT),
+  format: z.enum([FILE_FORMAT, ...LEGACY_FILE_FORMATS]),
   version: z.number().int(),
   exportedAt: z.string().optional(),
   app: z.string().optional(),
   project: z.unknown(),
 });
 
-export interface WoodlerFile {
+export interface WoodzeFile {
   format: typeof FILE_FORMAT;
   version: number;
   exportedAt: string;
@@ -82,11 +84,11 @@ export interface WoodlerFile {
 }
 
 export function serializeProject(project: Project, appVersion = '0.1.0'): string {
-  const file: WoodlerFile = {
+  const file: WoodzeFile = {
     format: FILE_FORMAT,
     version: FILE_VERSION,
     exportedAt: new Date().toISOString(),
-    app: `woodler ${appVersion}`,
+    app: `woodze ${appVersion}`,
     project,
   };
   return JSON.stringify(file, null, 2);
@@ -136,9 +138,9 @@ export function parseProjectFile(text: string): Project {
     throw new Error('File is not valid JSON.');
   }
   const head = fileSchema.safeParse(json);
-  if (!head.success) throw new Error('Not a Woodler project file (missing "format": "woodler-project").');
+  if (!head.success) throw new Error('Not a Woodze project file (missing "format": "woodze-project").');
   let version = head.data.version;
-  if (version > FILE_VERSION) throw new Error(`File was made by a newer Woodler (format v${version}). Please update the app.`);
+  if (version > FILE_VERSION) throw new Error(`File was made by a newer Woodze (format v${version}). Please update the app.`);
   let raw = head.data.project;
   while (version < FILE_VERSION) {
     const m = MIGRATIONS[version];

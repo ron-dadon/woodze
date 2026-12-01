@@ -56,13 +56,43 @@ export function Icon({ name, size = 20, stroke = 1.8 }: { name: string; size?: n
   );
 }
 
-/** App mark: a saw-kerf "W"-ish board with an orange blade. */
+/**
+ * The Woodze mark (design canvas "7 · Woodze logo"): a W of four boards with
+ * square-sawn ends and three mitered seams, light and dark wood alternating,
+ * on an ink tile. Below ~32 px the heavier small-size cut is used (seams
+ * close up, the two tones carry the boards).
+ */
+const W_BOARDS = [
+  { pts: '8.79,6.75 1.09,6.75 9.06,41.25 13.25,41.25 13.25,26.07', light: true },
+  { pts: '14.75,29.29 14.75,41.25 19.21,41.25 23.25,26.71 23.25,6.75 21.01,6.75', light: false },
+  { pts: '28.79,41.25 33.25,41.25 33.25,29.29 26.99,6.75 24.75,6.75 24.75,26.71', light: true },
+  { pts: '38.94,41.25 46.91,6.75 39.21,6.75 34.75,26.07 34.75,41.25', light: false },
+];
+const W_BOARDS_SMALL = [
+  { pts: '9.39,6 0.15,6 8.46,42 14,42 14,25.99', light: true },
+  { pts: '20.44,6 14.4,27.74 14,25.99 14,42 19.78,42 24,26.81 24,6', light: false },
+  { pts: '28.22,42 34,42 34,25.99 33.6,27.74 27.56,6 24,6 24,26.81', light: true },
+  { pts: '39.54,42 47.85,6 38.61,6 34,25.99 34,42', light: false },
+];
+export const WOOD_LIGHT = '#E7BE86';
+export const WOOD_DARK = '#B07A45';
+
+/** Just the W (no tile), e.g. for one-colour use. */
+export function LogoMark({ width, small, light = WOOD_LIGHT, dark = WOOD_DARK }: { width: number; small?: boolean; light?: string; dark?: string }) {
+  return (
+    <svg width={width} height={(width * 35) / 46} viewBox="1 6.5 46 35" aria-hidden="true">
+      {(small ? W_BOARDS_SMALL : W_BOARDS).map((b) => (
+        <polygon key={b.pts} points={b.pts} fill={b.light ? light : dark} />
+      ))}
+    </svg>
+  );
+}
+
+/** App icon tile: the W on ink, corner radius ≈ 22% like the design. */
 export function Logo({ size = 40 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <rect x="2" y="2" width="36" height="36" rx="9" fill="#1F1C18" />
-      <path d="M10 13l4 15 6-11 6 11 4-15" fill="none" stroke="#F4F1EB" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="18.5" y="6" width="3" height="9" rx="1.5" fill="#C2410C" />
-    </svg>
+    <span className="logo-tile" style={{ width: size, height: size, borderRadius: Math.round(size * 0.225) }} aria-hidden="true">
+      <LogoMark width={Math.round(size * 0.65)} small={size < 32} />
+    </span>
   );
 }
