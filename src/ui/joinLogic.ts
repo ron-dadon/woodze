@@ -7,6 +7,7 @@ import { getAssembly, leavesOfInstance } from '../model/geometry';
 import { applicableJoints, contextFor, JOINT_SPECS, makeContext, shouldSwap, suggestedJointType, type JointContext } from '../model/joints';
 import { addJoint, jointGroup, translateInstances, updateJoint } from '../model/project';
 import type { JoinRequest } from '../store/useStore';
+import { recallJoin, recallParams, type JoinMemory } from '../model/joinMemory';
 
 export interface CandidatePair {
   a: PartRef;
@@ -39,12 +40,11 @@ export function candidatePairs(project: Project, asmId: string, instA: string, i
 }
 
 /** Build a new join request for two selected instances (null if they don't touch). */
-export function newJoinRequest(project: Project, asmId: string, instA: string, instB: string): JoinRequest | null {
+export function newJoinRequest(project: Project, asmId: string, instA: string, instB: string, memory: JoinMemory | null = null): JoinRequest | null {
   const pair = candidatePairs(project, asmId, instA, instB)[0];
   if (!pair) return null;
   const ctx = contextFor(project, asmId, pair.a, pair.b)!;
-  const type = suggestedJointType(ctx);
-  return { instA, instB, a: pair.a, b: pair.b, type, params: JOINT_SPECS[type].defaults(ctx) };
+  return { instA, instB, a: pair.a, b: pair.b, ...recallJoin(memory, ctx) };
 }
 
 export function requestContext(project: Project, asmId: string, req: Pick<JoinRequest, 'a' | 'b'>): JointContext | null {
@@ -83,12 +83,12 @@ export function applyJoinRequest(project: Project, asmId: string, req: JoinReque
   return addJoint(p, asmId, req.type, req.a, req.b, req.params).project;
 }
 
-export function swapRequest(project: Project, asmId: string, req: JoinRequest, keepType = true): JoinRequest {
+export function swapRequest(project: Project, asmId: string, req: JoinRequest, keepType = true, memory: JoinMemory | null = null): JoinRequest {
   const swapped = { ...req, a: req.b, b: req.a };
   const ctx = contextFor(project, asmId, swapped.a, swapped.b);
   if (!ctx) return swapped;
   const type: JointType = keepType && !JOINT_SPECS[req.type].applicable(ctx) ? req.type : suggestedJointType(ctx);
-  return { ...swapped, type, params: JOINT_SPECS[type].defaults(ctx) };
+  return { ...swapped, type, params: recallParams(memory, type, ctx) };
 }
 
 export function instanceLabel(project: Project, asmId: string, id: string): string {

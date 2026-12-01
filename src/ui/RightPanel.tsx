@@ -32,6 +32,7 @@ import {
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
 import { applyJoinRequest, candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { recallParams } from '../model/joinMemory';
 import { buildSceneData } from '../viewport/sceneData';
 import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
@@ -699,7 +700,7 @@ function JoinPanel() {
   const result = spec.compute(ctx, join.params);
   const bite = join.type === 'screws' || join.type === 'nails' ? fastenerBite(ctx, join.params) : null;
   const count = result.ok ? (result.features.fasteners?.length ?? 0) : 0;
-  const pick = (type: JointType) => update({ type, params: JOINT_SPECS[type].defaults(ctx) });
+  const pick = (type: JointType) => update({ type, params: recallParams(useStore.getState().joinMemory, type, ctx) });
   const nameA = pathName(project, asmId, join.a.path).split(' › ').pop();
   const nameB = pathName(project, asmId, join.b.path).split(' › ').pop();
   const applyLabel = count ? `${join.jointId ? 'Update' : 'Apply'} join · ${count} ${spec.label.toLowerCase().replace(' / brads', '')}` : join.jointId ? 'Update join' : 'Apply join';
@@ -745,7 +746,7 @@ function JoinPanel() {
                 <span className="sq assist" /> <b>B</b> {nameB}
               </span>
             </div>
-            <button className="btn small" onClick={() => set({ join: swapRequest(project, asmId, join) })} data-testid="swap-ab">
+            <button className="btn small" onClick={() => set({ join: swapRequest(project, asmId, join, true, useStore.getState().joinMemory) })} data-testid="swap-ab">
               <Icon name="swap" size={18} /> Swap
             </button>
           </div>

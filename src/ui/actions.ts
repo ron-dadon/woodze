@@ -26,7 +26,9 @@ import {
 } from '../model/project';
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
-import { applyJoinRequest, candidatePairs, newJoinRequest } from './joinLogic';
+import { applyJoinRequest, candidatePairs, newJoinRequest, requestContext } from './joinLogic';
+import { rememberJoin } from '../model/joinMemory';
+import { JOINT_SPECS } from '../model/joints';
 import { buildSceneData } from '../viewport/sceneData';
 import { newId } from '../model/ids';
 import { FILE_EXTENSION, parseProjectFile, serializeProject } from '../model/fileFormat';
@@ -136,7 +138,7 @@ export function startJoin() {
     s.toast('Select exactly two pieces to join.', 'error');
     return;
   }
-  const req = newJoinRequest(s.project, getContextAssemblyId(), s.selection[0], s.selection[1]);
+  const req = newJoinRequest(s.project, getContextAssemblyId(), s.selection[0], s.selection[1], s.joinMemory);
   if (!req) {
     s.toast('These pieces are not touching. Drag one against the other (it snaps), then Join.', 'error');
     return;
@@ -152,8 +154,11 @@ export function commitJoin() {
   const before = buildSceneData(s.project, s.contextPath, null).fasteners.filter((f) => f.clash).length;
   const next = applyJoinRequest(s.project, asmId, s.join);
   const after = buildSceneData(next, s.contextPath, null).fasteners.filter((f) => f.clash).length;
+  // remember the method and what was changed from the suggestion (the next join starts from it)
+  const ctx = requestContext(s.project, asmId, s.join);
+  const joinMemory = ctx ? rememberJoin(s.joinMemory, s.join.type, s.join.params, JOINT_SPECS[s.join.type].defaults(ctx)) : s.joinMemory;
   s.commit(next);
-  s.set({ join: null });
+  s.set({ join: null, joinMemory });
   if (after > before) s.toast(`${editing ? 'Joint updated' : 'Joined'} — but its hardware hits other fasteners (shown in red).`, 'error');
   else s.toast(editing ? 'Joint updated.' : 'Joined.');
 }

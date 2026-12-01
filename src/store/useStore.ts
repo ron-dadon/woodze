@@ -1,3 +1,4 @@
+import type { JoinMemory } from '../model/joinMemory';
 /**
  * Application store (zustand). Holds the immutable project snapshot, undo/redo
  * history, selection, edit context, drag state and UI flags. See docs/DESIGN.md §7.
@@ -95,6 +96,8 @@ interface State {
   makeComponent: { name: string } | null;
   view: ViewDir;
   projection: Projection;
+  /** last applied join's method + changed settings (this session only): the next join starts from it */
+  joinMemory: JoinMemory | null;
   toasts: Toast[];
   /** bumps when the camera should frame the scene */
   frameRequest: number;
@@ -137,6 +140,7 @@ export const useStore = create<State>((set, get) => ({
   makeComponent: null,
   view: 'iso',
   projection: 'perspective',
+  joinMemory: null,
   toasts: [],
   frameRequest: 0,
 
