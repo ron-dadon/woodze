@@ -653,6 +653,11 @@ export function Viewport() {
   return (
     <div
       className="viewport"
+      // focusable, so the letter shortcuts (R, J, M, N) work while it has
+      // focus and nowhere else (ui/Shell.tsx useShortcuts)
+      tabIndex={0}
+      role="region"
+      aria-label="3D view. Shortcuts while focused: R rotate, J join, M mate, N new part. Parts are listed in the Scene panel."
       onPointerDownCapture={marquee.onPointerDownCapture}
       onPointerDown={(e) => (pointerStart.current = [e.clientX, e.clientY])}
       data-testid="viewport"

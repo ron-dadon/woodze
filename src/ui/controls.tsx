@@ -300,17 +300,21 @@ export function FilePickButton({
   className,
   children,
   testId,
+  label = 'Open a project file',
 }: {
   onFile: (file: File) => void;
   accept?: string;
   className?: string;
   children: ReactNode;
   testId?: string;
+  /** accessible name; the visible text may be hidden on phones */
+  label?: string;
 }) {
   return (
     <label className={`file-pick ${className ?? ''}`}>
       <input
         type="file"
+        aria-label={label}
         accept={accept}
         className="file-pick-input"
         data-testid={testId}

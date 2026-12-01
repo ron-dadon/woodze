@@ -1,5 +1,6 @@
 /** "New part" dialog (design "3 · New part"): pick stock, set the cut length, quantity. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useDialogFocus } from './a11y';
 import { useStore } from '../store/useStore';
 import { MATERIALS, PRESETS, type Preset } from '../model/presets';
 import { prettyLength } from '../model/units';
@@ -56,6 +57,8 @@ export function NewPartDialog() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, set]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
   if (!open) return null;
 
   const boards = PRESETS.filter((p) => p.partType === 'board');
@@ -78,7 +81,7 @@ export function NewPartDialog() {
 
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog new-part" role="dialog" aria-modal="true" aria-labelledby="np-title" data-testid="new-part">
+      <div className="dialog new-part" role="dialog" aria-modal="true" aria-labelledby="np-title" data-testid="new-part" ref={dialogRef}>
         <div className="dialog-head">
           <h1 id="np-title">New part</h1>
           <span className="soft hide-phone">Pick stock, then set the cut length</span>

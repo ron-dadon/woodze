@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Accessibility · Woodze</title>
+    <meta name="description" content="How accessible Woodze, the browser wood project designer, is, its known limits, and how to report a problem." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" /> Woodze</a>
+      <nav>
+        <a href="/">Open Woodze</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Accessibility statement</h1>
+      <p class="date">Last reviewed 1 December 2026</p>
+
+      <p>
+        We want Woodze (<a href="https://woodze.dadonlabs.com">woodze.dadonlabs.com</a>) to be usable by as many people as possible, including people who use
+        a keyboard instead of a mouse, screen readers, speech input, screen magnification or the system’s larger-text and reduced-motion settings.
+      </p>
+
+      <h2>Standard</h2>
+      <p>
+        We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1 at level AA, which also covers Israeli Standard IS 5568 (based on WCAG 2.0 AA)
+        required by the Equal Rights for Persons with Disabilities (Service Accessibility Adjustments) Regulations, 2013. Woodze <b>partly conforms</b>: the
+        pages, panels, menus and forms meet it as far as we know; the 3D view has the limits listed below.
+      </p>
+
+      <h2>What we did</h2>
+      <ul>
+        <li>Every control has a text name; icons are hidden from screen readers; pages have headings, landmarks and a set language.</li>
+        <li>Everything outside the 3D view works with the keyboard alone. A clear focus outline shows where you are.</li>
+        <li>Menus open with Enter or Space, move with the arrow keys, Home and End, and close with Escape, returning you to the button that opened them.</li>
+        <li>Dialogs move focus inside, keep Tab inside, close with Escape and return focus to where you were.</li>
+        <li>Starting a join moves focus to the join settings.</li>
+        <li>Text and controls meet the contrast ratios of level AA.</li>
+        <li>Page zoom and pinch-zoom are allowed (except inside the 3D view, where pinching zooms the model), and the layout adapts to small screens.</li>
+        <li>Animations and transitions are switched off when your system asks for reduced motion.</li>
+        <li>
+          Single-letter shortcuts (R rotate, J join, M mate, N new part) only work while the 3D view has focus, so they can’t be triggered by accident with
+          speech input or while typing elsewhere.
+        </li>
+        <li>The privacy policy, terms and this statement are plain pages that work without JavaScript.</li>
+      </ul>
+
+      <h2>Working without the 3D view</h2>
+      <p>Most of a design can be made and checked without pointing in the 3D view:</p>
+      <ul>
+        <li><b>Add parts</b> with the Add part button (or N): stock, sizes, material and quantity are ordinary form fields.</li>
+        <li><b>Find and select parts</b> in the Scene panel, a list of every part and component.</li>
+        <li><b>Place parts exactly</b> by typing X, Y and Z in the Position fields; turn them with the X 90°, Y 90° and Z 90° buttons.</li>
+        <li><b>Join parts</b> with the Join button; every join setting is a form field.</li>
+        <li><b>Read the result</b> in the Cut list panel, or download it as a spreadsheet (CSV).</li>
+        <li><b>Undo and redo</b> with Ctrl+Z and Ctrl+Shift+Z (⌘ on a Mac).</li>
+      </ul>
+
+      <h2>Known limitations</h2>
+      <ul>
+        <li>
+          <b>The 3D view</b> is a picture of the model: it can’t be described in full to screen readers, and dragging parts, orbiting the camera, box
+          selection and the rotate rings need a mouse, pen or touch. The Scene list, Position fields, rotate buttons and cut list above are the alternatives.
+        </li>
+        <li><b>Turning a part by an angle other than 90°</b> needs the rotate rings in the 3D view.</li>
+        <li><b>Mates</b> (placing one face against another) are picked by pointing at faces in the 3D view; use the Position fields instead.</li>
+        <li><b>The printable PDF cut list</b> is not tagged for screen readers. The CSV download and the Cut list panel have the same information.</li>
+      </ul>
+      <p>We keep working on these. If one of them stops you from doing something, please tell us; we will help, and it helps us decide what to fix first.</p>
+
+      <h2>Compatibility</h2>
+      <p>
+        Woodze works in current versions of Chrome, Edge, Firefox and Safari on computers, tablets and phones, and needs WebGL for the 3D view. It was checked
+        with automated accessibility testing (axe-core) of every screen and panel, keyboard-only use, and phone-sized screens.
+      </p>
+
+      <h2>Report a problem</h2>
+      <p>
+        If something in Woodze is hard or impossible for you to use, or you need information in another format, write to
+        <a href="mailto:woodze@dadonlabs.com">woodze@dadonlabs.com</a>. Please say what you were trying to do, which page, and which browser and assistive
+        technology you use. We aim to answer within 5 working days.
+      </p>
+    </main>
+
+    <footer>Woodze · <a href="/">Open the app</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a></footer>
+  </body>
+</html>

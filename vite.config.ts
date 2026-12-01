@@ -2,14 +2,14 @@ import react from '@vitejs/plugin-react'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig, type Plugin } from 'vitest/config'
 
-/** /privacy and /terms are static pages in public/. Cloudflare serves
+/** /privacy, /terms and /accessibility are static pages in public/. Cloudflare serves
  *  public/privacy.html at /privacy by itself; the dev server needs this. */
 const legalPages = (): Plugin => ({
   name: 'woodze-legal-pages',
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
       const path = req.url?.split('?')[0]
-      if (path === '/privacy' || path === '/terms') req.url = `${path}.html`
+      if (path === '/privacy' || path === '/terms' || path === '/accessibility') req.url = `${path}.html`
       next()
     })
   },

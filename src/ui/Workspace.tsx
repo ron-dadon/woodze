@@ -30,6 +30,7 @@ import {
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
 import { instanceLabel, requestContext } from './joinLogic';
+import { useMenu } from './a11y';
 
 // ------------------------------------------------------------------ header
 
@@ -68,7 +69,7 @@ export function Header() {
         <div className="mode-pill">
           <Icon name="join" size={18} /> Join mode
         </div>
-        <div className="project-title">{name}</div>
+        <h1 className="project-title">{name}</h1>
         <div className="grow" />
         <span className="header-note hide-narrow">The rest of the model is locked until you apply or cancel</span>
         <button className="icon-btn show-narrow" aria-label="Show join settings" onClick={() => s().set({ rightOpen: !rightOpen })}>
@@ -84,7 +85,7 @@ export function Header() {
         <Icon name="back" size={22} />
       </button>
       <div className="title-block">
-        <div className="project-title">{name}</div>
+        <h1 className="project-title">{name}</h1>
         <div className={`save-status ${signedIn ? saveState : `local ${saveState}`}`} data-testid="save-state">
           <span className="dot" />
           <span>{saveLabel(saveState, signedIn)}</span>
@@ -306,12 +307,7 @@ function ViewGroup() {
   const s = useStore.getState;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open]);
+  useMenu(open, () => setOpen(false), ref);
   const pick = (v: ViewDir) => {
     s().set({ view: v, frameRequest: s().frameRequest + 1 });
     setOpen(false);
@@ -320,7 +316,7 @@ function ViewGroup() {
   return (
     <div className="view-group" role="group" aria-label="View">
       <div className="menu-anchor" ref={ref}>
-        <button className="on" aria-haspopup="true" aria-expanded={open} title="View direction" onClick={() => setOpen(!open)} data-testid="view-menu">
+        <button className="on" aria-haspopup="menu" aria-expanded={open} title="View direction" onClick={() => setOpen(!open)} data-testid="view-menu">
           {VIEW_LABEL[view]}
         </button>
         {open && (

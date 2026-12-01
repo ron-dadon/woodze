@@ -476,6 +476,34 @@ fill + dashed landing outline. Fasteners: ink heads with a white ring.
 "Details" button, auto-opened for Join / Make component); ≤ 600 px the tool
 rail becomes a bottom bar and the inspector a bottom sheet.
 
+## 10b. Accessibility (Session 27)
+
+Target WCAG 2.1 AA (covers Israel's IS 5568); public statement at
+`/accessibility` (`public/accessibility.html`) — keep it true.
+
+* **Focus**: `ui/a11y.ts` — `useMenu` (pop-up menus: first item focused on
+  open, arrow keys / Home / End move, Escape closes and refocuses the
+  trigger, outside press closes) and `useDialogFocus` (modal: focus in, Tab
+  trapped, focus restored). Used by the project ⋯ menu, account menu, view
+  menu and New part dialog. Starting a join focuses the join panel's heading.
+* **Shortcuts**: single letters (R, J, M, N) work only while the 3D view
+  (`.viewport`, `tabIndex=0`, clicking it focuses it natively) has focus —
+  WCAG 2.1.4. Ctrl/⌘ combos, Delete and Escape work anywhere outside inputs.
+* **Structure**: projects page is a `<main>`; the editor's project title is
+  its `<h1>`; join title `<h2>`; every icon button has `aria-label`; file
+  pickers have a label even when their text is hidden on phones.
+* **Zoom / motion**: the viewport meta no longer blocks zoom (the 3D view
+  keeps `touch-action: none`); `prefers-reduced-motion` turns off CSS
+  animation and transitions.
+* **Known limits** (in the statement): 3D view needs a pointer (alternatives:
+  Scene list, Position fields, 90° buttons, cut list / CSV); free-angle
+  rotation and mates need the 3D view; the PDF isn't tagged.
+* **Checking**: `axe-core` (dev dependency) injected into the dev server
+  page — `/node_modules/axe-core/axe.min.js`, then
+  `axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','best-practice']}})`
+  — on the home page (signed in / out), editor, each panel, join panel,
+  New part dialog, view menu, at desktop and 375 px. Session 27: all clean.
+
 ## 11. Folder structure
 
 ```

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from './index';
-import { safeReturnPath } from './auth';
+import { safeReturnPath, upsertGoogleUser } from './auth';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -246,5 +246,13 @@ describe('account', () => {
     for (const t of ['projects', 'user_settings', 'sessions'])
       expect(await left(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id NOT IN (SELECT id FROM users) OR user_id IN (SELECT id FROM users WHERE google_sub = ?)`)).toBe(0);
     expect((await call('/api/projects/prj_1', { cookie: b })).status).toBe(200);
+  });
+});
+
+describe('google profile', () => {
+  it('keeps email and name but not the profile picture address', async () => {
+    const id = await upsertGoogleUser(env, { sub: 'g-pic', email: 'p@example.com', name: 'Pat', picture: 'https://lh3.googleusercontent.com/x' });
+    const row = await env.DB.prepare('SELECT email, name, picture FROM users WHERE id = ?').bind(id).first();
+    expect(row).toEqual({ email: 'p@example.com', name: 'Pat', picture: null });
   });
 });

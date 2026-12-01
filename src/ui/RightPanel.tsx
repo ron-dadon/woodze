@@ -2,7 +2,7 @@
  * Right-hand panel: Inspector (design "1 · Workspace"), Cut list, Join settings
  * (design "2 · Join") and Make component (design "4 · Make component").
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
@@ -786,6 +786,9 @@ function JoinPanel() {
   const ctx = useMemo(() => requestContext(project, asmId, join), [project, asmId, join]);
   const pairs = useMemo(() => (join.jointId ? [] : candidatePairs(project, asmId, join.instA, join.instB)), [project, asmId, join.jointId, join.instA, join.instB]);
   const update = (patch: Partial<typeof join>) => set({ join: { ...join, ...patch } });
+  // keyboard / screen-reader users land in the panel when a join starts
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titleRef.current?.focus({ preventScroll: true }), [join.instA, join.instB, join.jointId]);
   if (!ctx) {
     return (
       <div className="panel-scroll">
@@ -812,9 +815,9 @@ function JoinPanel() {
   return (
     <div className="join-panel" data-testid="join-panel">
       <div className="panel-head">
-        <div className="panel-title big">
+        <h2 className="panel-title big" tabIndex={-1} ref={titleRef}>
           {join.jointId ? 'Edit join' : 'Join'} {nameA} to {nameB}
-        </div>
+        </h2>
         <small className="soft">{contactSentence(ctx, project.units)}</small>
       </div>
       <div className="panel-scroll">

@@ -69,19 +69,24 @@ async function startSession(env: Env, url: URL, userId: string): Promise<string>
   return cookie(url, SESSION_COOKIE, token, { maxAge: SESSION_DAYS * 86400 });
 }
 
-/** Create or update the user for a Google account; returns the user id. */
+/**
+ * Create or update the user for a Google account; returns the user id.
+ * The Google profile picture is deliberately not kept (Session 27): showing
+ * it would make every viewer's browser contact Google; the app shows an
+ * initial instead. The column stays for older rows (cleared by 0003).
+ */
 export async function upsertGoogleUser(env: Env, p: Required<Pick<GoogleProfile, 'sub' | 'email'>> & GoogleProfile): Promise<string> {
   const existing = await env.DB.prepare('SELECT id FROM users WHERE google_sub = ?').bind(p.sub).first<{ id: string }>();
   const name = p.name?.trim() || p.email;
   if (existing) {
     await env.DB.prepare('UPDATE users SET email = ?, name = ?, picture = ? WHERE id = ?')
-      .bind(p.email, name, p.picture ?? null, existing.id)
+      .bind(p.email, name, null, existing.id)
       .run();
     return existing.id;
   }
   const id = `usr_${randomToken(12)}`;
   await env.DB.prepare('INSERT INTO users (id, google_sub, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(id, p.sub, p.email, name, p.picture ?? null, new Date().toISOString())
+    .bind(id, p.sub, p.email, name, null, new Date().toISOString())
     .run();
   return id;
 }

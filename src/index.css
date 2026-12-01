@@ -601,6 +601,7 @@ select {
   min-width: 0;
 }
 .project-title {
+  margin: 0;
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 600;
@@ -2204,4 +2205,30 @@ select {
 .pp-legal a,
 .signin-card a {
   color: inherit;
+}
+
+/* the 3D view takes focus for its letter shortcuts; ring only for keyboard focus */
+.viewport:focus {
+  outline: none;
+}
+.viewport:focus-visible {
+  outline: 3px solid var(--assist);
+  outline-offset: -3px;
+}
+
+/* headings that only receive focus so keyboard users land there (join panel) */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* accessibility: honour the system "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

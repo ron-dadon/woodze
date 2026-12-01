@@ -733,3 +733,32 @@ Checked: `vite preview` (Worker + built assets) serves `/privacy`, `/terms`
 200 and redirects `/privacy.html` → `/privacy`; dev server too; pages at
 desktop width; footer and the account-delete confirm in the app (cancelled,
 local dev account kept).
+
+## Session 27 — privacy-law gaps, accessibility
+
+Request: do what privacy law (GDPR, Israel) and accessibility law (Israel's
+service-accessibility regulations, IS 5568) need.
+
+Privacy:
+* `docs/PRIVACY-RECORDS.md`: record of processing, handling email requests,
+  72-hour breach plan.
+* Google profile picture no longer stored or shown (initial instead), so no
+  viewer's browser contacts Google; migration 0003 clears stored ones;
+  policy updated. Worker test.
+
+Accessibility (axe-core audit of every screen + keyboard checks; DESIGN §10b):
+* Found and fixed: zoom blocked by the viewport meta; no `<main>` on the
+  projects page; no `<h1>` in the editor; file input unnamed on phones;
+  account button's name didn't start with its visible text; menus without
+  Escape / arrows / focus return; New part dialog didn't take or trap focus;
+  starting a join left focus behind; single-letter shortcuts active
+  everywhere (WCAG 2.1.4: now only while the 3D view has focus); no
+  reduced-motion handling.
+* `/accessibility` statement page (standard, what was done, how to work
+  without the 3D view, known limits, contact), linked with privacy / terms.
+
+Checked: axe clean (WCAG 2.1 A/AA + best practice) on home signed in and
+out, editor, Scene / Library / Cut list / Add part / Join, view menu, desktop
+and 375 px, privacy page; keyboard: menus (focus, arrows, Escape returns),
+dialog focus in / out, R on a toolbar button does nothing and on the 3D view
+rotates (undone); a real click on the 3D view focuses it without a ring.

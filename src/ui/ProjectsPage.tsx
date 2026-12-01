@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore';
 import { deleteAccount, listCloudProjects, type ProjectSummary } from '../persistence/api';
 import { beginSignIn, signOutAndReload } from '../persistence/autosave';
 import { Icon, Logo } from './Icon';
+import { useMenu } from './a11y';
 import { FilePickButton, Segmented, TextInput } from './controls';
 import { duplicateProjectById, exportProject, exportProjectById, importProjectFile, newProject, openProject, removeProject, renameProjectById } from './actions';
 
@@ -25,14 +26,7 @@ function ProjectCard({ row, current, onChange }: { row: ProjectSummary; current:
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
-    };
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [menu]);
+  useMenu(menu, () => setMenu(false), menuRef);
   const meta = [`${row.parts ?? 0} parts`, row.components ? `${row.components} component${row.components > 1 ? 's' : ''}` : null, `edited ${relTime(row.updatedAt)}`]
     .filter(Boolean)
     .join(' · ');
@@ -62,7 +56,7 @@ function ProjectCard({ row, current, onChange }: { row: ProjectSummary; current:
           <small className="soft">{meta}</small>
         </div>
         <div className="menu-anchor" ref={menuRef}>
-          <button className={`icon-btn ${menu ? 'pressed' : ''}`} aria-label={`More actions for ${row.name}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <button className={`icon-btn ${menu ? 'pressed' : ''}`} aria-label={`More actions for ${row.name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon name="more" />
           </button>
           {menu && (
@@ -136,20 +130,17 @@ function AccountMenu() {
   const user = useStore((s) => s.auth.user)!;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [open]);
+  useMenu(open, () => setOpen(false), ref);
   return (
     <div className="menu-anchor" ref={ref}>
-      <button className="account-chip" aria-label={`Account: ${user.email}`} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="account">
-        {user.picture ? <img src={user.picture} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>}
+      <button className="account-chip" aria-label={`${user.name}: account menu (${user.email})`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="account">
+        <span className="avatar" aria-hidden="true">
+          {user.name.slice(0, 1).toUpperCase()}
+        </span>
         <span className="hide-phone">{user.name}</span>
       </button>
       {open && (
-        <div className="menu right" role="menu">
+        <div className="menu right" role="menu" aria-label="Account">
           <div className="menu-head">
             <b>{user.name}</b>
             <small className="soft">{user.email}</small>
@@ -183,13 +174,15 @@ async function confirmDeleteAccount(email: string) {
   window.location.assign('/');
 }
 
-/** Privacy policy and terms (static pages in public/), linked from every home screen. */
+/** Privacy policy, terms and accessibility statement (static pages in public/), linked from every home screen. */
 function LegalFooter() {
   return (
     <footer className="pp-legal soft small">
       <a href="/privacy">Privacy policy</a>
       <span aria-hidden="true">·</span>
       <a href="/terms">Terms of use</a>
+      <span aria-hidden="true">·</span>
+      <a href="/accessibility">Accessibility</a>
       <span aria-hidden="true">·</span>
       <a href="mailto:woodze@dadonlabs.com">woodze@dadonlabs.com</a>
     </footer>
@@ -207,7 +200,7 @@ function SignedOutHome() {
   const saveState = useStore((s) => s.saveState);
   const [dragOver, setDragOver] = useState(false);
   return (
-    <div
+    <main
       className={`projects-page ${dragOver ? 'drag-over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
@@ -283,7 +276,7 @@ function SignedOutHome() {
         </div>
       </section>
       <LegalFooter />
-    </div>
+    </main>
   );
 }
 
@@ -311,7 +304,7 @@ function CloudProjects() {
   };
 
   return (
-    <div
+    <main
       className={`projects-page ${dragOver ? 'drag-over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
@@ -363,6 +356,6 @@ function CloudProjects() {
         </div>
       </section>
       <LegalFooter />
-    </div>
+    </main>
   );
 }

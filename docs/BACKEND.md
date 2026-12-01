@@ -17,7 +17,8 @@ exporting / importing a file; there is no project list.
 
 ## 2. Data (`migrations/`)
 
-* `users(id, google_sub UNIQUE, email, name, picture, created_at)`
+* `users(id, google_sub UNIQUE, email, name, picture, created_at)` — `picture`
+  is always NULL since Session 27 (not kept, privacy; 0003 cleared old ones)
 * `sessions(token_hash PK, user_id, created_at, expires_at)` — 30 days.
 * `projects(user_id, id, name, updated_at, data, thumb, parts, components,
   PRIMARY KEY(user_id, id))` — `data` is the project JSON (same shape as
@@ -117,9 +118,10 @@ production.
   not to keep them, Session 18 follow-up); the IndexedDB code and Dexie are
   gone.
 
-## 6b. Privacy policy and terms
+## 6b. Privacy policy, terms, accessibility statement
 
-Static pages in `public/` — `privacy.html`, `terms.html`, `legal.css` — no
+Static pages in `public/` — `privacy.html`, `terms.html`,
+`accessibility.html` (Session 27; DESIGN §10b), `legal.css` — no
 script, so Google's OAuth app verification (branding: home page, privacy
 policy and terms links) and people without JavaScript can read them.
 Addresses: https://woodze.dadonlabs.com/privacy and `/terms` (Workers Assets
@@ -134,7 +136,10 @@ it: what is stored (§2 above), the cookies, no browser storage except the
 sign-in hand-over, no analytics, Cloudflare + Google as the only processors,
 in-app account deletion (`DELETE /api/account`, account menu), sessions 30
 days, logs kept days, D1 backups up to 30 days. It also carries Google's
-required Limited Use statement.
+required Limited Use statement. The internal record of processing, how to
+answer an email request, and the breach plan are in `docs/PRIVACY-RECORDS.md`.
+The Google profile picture is not stored (Session 27), so the app makes no
+requests to Google outside sign-in.
 
 ## 7. Deploying
 

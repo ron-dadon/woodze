@@ -28,6 +28,10 @@ export function useShortcuts() {
       if (s.screen !== 'editor' || s.newPartOpen) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      // single-letter shortcuts (R, J, M, N) only while the 3D view has focus,
+      // so speech-input and keyboard users can't fire them by accident
+      // elsewhere (WCAG 2.1.4; public/accessibility.html)
+      const inView = !!el?.closest?.('.viewport');
       if (mod && k === 'z') {
         e.preventDefault();
         if (e.shiftKey) s.redo();
@@ -57,13 +61,13 @@ export function useShortcuts() {
         else if (s.leftPanel) s.set({ leftPanel: null });
         else if (s.selection.length) s.select([]);
         else if (s.contextPath.length) exitContext();
-      } else if (k === 'r' && !mod) {
+      } else if (k === 'r' && !mod && inView) {
         rotateSelection(e.shiftKey ? 0 : 1, 1);
-      } else if (k === 'j' && !mod) {
+      } else if (k === 'j' && !mod && inView) {
         joinFromSelection();
-      } else if (k === 'm' && !mod) {
+      } else if (k === 'm' && !mod && inView) {
         startMate();
-      } else if (k === 'n' && !mod) {
+      } else if (k === 'n' && !mod && inView) {
         s.set({ newPartOpen: true });
       } else if (e.key === 'Enter' && s.selection.length === 1) {
         enterComponent(s.selection[0]);
