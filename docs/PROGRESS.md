@@ -602,3 +602,16 @@ The user doesn't need projects from the IndexedDB era. Removed
   sign-in 404, projects 401 signed out, Google redirect uses the live
   callback URL. Remaining: the production OAuth client must list that
   callback URL; then sign in on the live site.
+
+## Session 20 — 2026-12-01 — GitHub repo and automatic deploys
+
+* Code pushed to https://github.com/ron-dadon/woodze; local branch renamed
+  `main` → `master`, now the default branch (the user's "Master" ruleset
+  targets the default branch; admin bypass). History scanned for secrets
+  first: none (`.dev.vars` was always ignored).
+* `.github/workflows/ci.yml`: **check** (lint, typecheck, tests, build) on
+  every PR and push to `master`; **deploy** (remote D1 migrations, then
+  `npm run deploy`) only on `master` after check passes. Verified with a fresh
+  clone + `npm ci` running every check step, and `actionlint`.
+* Needs repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit,
+  D1: Edit) and `CLOUDFLARE_ACCOUNT_ID`, set by the user.

@@ -63,7 +63,9 @@ localhost, only with `DEV_LOGIN=1`). Real Google sign-in and deploying:
 To try on a tablet on the same network: `npm run dev -- --host` and open the
 printed LAN URL.
 
-Deploy to Cloudflare (free tier): `npm run deploy` — see docs/BACKEND.md §7.
+Deploy to Cloudflare (free tier): merging to `master` deploys automatically
+after lint, typecheck, tests and build pass (GitHub Actions); manual:
+`npm run deploy` — see docs/BACKEND.md §7.
 
 ## Docs
 

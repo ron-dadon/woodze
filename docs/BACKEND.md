@@ -101,7 +101,29 @@ production.
 
 **Live** (Session 19): https://woodze.rondadon1-6c5.workers.dev — D1
 `woodze` (`c4b60c16-…`, region EEUR), Google secrets set on the Worker.
-Update with `npm run deploy` (builds, then uploads app + Worker).
+Deploys happen automatically from GitHub (below); `npm run deploy` from a
+logged-in machine still works for a manual deploy.
+
+### Automatic deploys (GitHub Actions, `.github/workflows/ci.yml`)
+
+Repo: https://github.com/ron-dadon/woodze (default branch `master`, ruleset
+requires PRs; the admin can bypass).
+
+* **check** job — every pull request and every push to `master`:
+  `npm ci`, `npm run lint` (oxlint), `npm run typecheck` (app + Worker),
+  `npm test` (app + Worker tests in `workerd`), `vite build`.
+* **deploy** job — only on `master` (merge or push) and only after **check**
+  passes: applies pending D1 migrations (`wrangler d1 migrations apply woodze
+  --remote`), then `npm run deploy`. Runs in the `production` GitHub
+  environment; one deploy at a time (newer pushes queue).
+* Repository secrets it needs:
+  * `CLOUDFLARE_API_TOKEN` — a Cloudflare *account* API token with
+    **Workers Scripts: Edit** and **D1: Edit** (account-scoped to this one
+    account).
+  * `CLOUDFLARE_ACCOUNT_ID` — the account id (dashboard → Workers & Pages,
+    right side, or `npx wrangler whoami`).
+* The Google secrets stay on the Worker (set once with `wrangler secret
+  put`); deploys don't touch them.
 
 First-time setup, for reference:
 
