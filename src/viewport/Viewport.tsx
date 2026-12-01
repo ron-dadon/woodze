@@ -315,10 +315,11 @@ let pendingTarget: Vector3 | null = null;
 function CameraSwitch({ controls }: { controls: React.RefObject<OrbitControlsImpl | null> }) {
   const projection = useStore((s) => s.projection);
   const { camera, set, size } = useThree();
-  const [persp] = useState(() => camera as PerspectiveCamera);
-  const [ortho] = useState(() => new OrthographicCamera(-1, 1, 1, -1, -200000, 200000));
+  const cams = useRef<{ persp: PerspectiveCamera; ortho: OrthographicCamera } | null>(null);
   useLayoutEffect(() => {
-    const next = projection === 'orthographic' ? ortho : persp;
+    cams.current ??= { persp: camera as PerspectiveCamera, ortho: new OrthographicCamera(-1, 1, 1, -1, -200000, 200000) };
+    const { persp } = cams.current;
+    const next = projection === 'orthographic' ? cams.current.ortho : persp;
     if (camera === next) return;
     const target = controls.current?.target.clone() ?? new Vector3();
     const dir = camera.position.clone().sub(target);
@@ -343,7 +344,7 @@ function CameraSwitch({ controls }: { controls: React.RefObject<OrbitControlsImp
     next.updateProjectionMatrix();
     pendingTarget = target;
     set({ camera: next });
-  }, [projection, camera, persp, ortho, set, size, controls]);
+  }, [projection, camera, set, size, controls]);
   return null;
 }
 
