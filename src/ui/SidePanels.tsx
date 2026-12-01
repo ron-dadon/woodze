@@ -1,13 +1,13 @@
 /** Left slide-in panels: component Library (design "4 · Library") and the Scene outliner. */
 import { useMemo, useState } from 'react';
 import { useStore, useContextAssemblyId } from '../store/useStore';
-import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
+import { flattenLeaves, getAssembly, leafAABB } from '../model/geometry';
 import { countUsages, renameDefinition } from '../model/project';
 import { prettyLength } from '../model/units';
 import type { AssemblyDef, Project } from '../model/types';
 import { Icon } from './Icon';
 import { TextInput } from './controls';
-import { IsoBox } from './IsoPreview';
+import { IsoBoxes } from './IsoPreview';
 import { insertComponentDef, removeComponentDef } from './actions';
 import { enterComponent } from '../viewport/interaction';
 
@@ -27,15 +27,15 @@ function ComponentCard({ def }: { def: AssemblyDef }) {
   const project = useStore((s) => s.project);
   const commit = useStore((s) => s.commit);
   const uses = countUsages(project, def.id);
-  const size = useMemo(() => {
-    const bb = unionBoxes(flattenLeaves(project, def.id).map(leafAABB));
-    return bb ? ([bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]] as [number, number, number]) : ([1, 1, 1] as [number, number, number]);
-  }, [project, def.id]);
-  const firstMaterial = useMemo(() => flattenLeaves(project, def.id)[0]?.def.material ?? 'pine', [project, def.id]);
+  // the component's parts as they sit in it (axis-aligned bounds of each part)
+  const boxes = useMemo(
+    () => flattenLeaves(project, def.id).map((l) => ({ ...leafAABB(l), material: l.def.material })),
+    [project, def.id],
+  );
   return (
     <div className="lib-card">
       <div className="lib-thumb">
-        <IsoBox size={size} material={firstMaterial} width={52} height={52} outline="#6E5434" label={`${def.name} outline`} />
+        <IsoBoxes boxes={boxes} width={64} height={64} label={`${def.name} preview`} />
       </div>
       <div className="col grow min0">
         <TextInput className="inline-title" value={def.name} ariaLabel="Component name" onCommit={(v) => commit(renameDefinition(useStore.getState().project, def.id, v))} />
