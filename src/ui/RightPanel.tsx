@@ -555,7 +555,7 @@ function ParamInput({ field, value, units, onChange }: { field: ParamField; valu
       );
     case 'bool':
       return (
-        <button type="button" className={`pill-toggle ${value ? 'on' : ''}`} aria-pressed={!!value} onClick={() => onChange(!value)}>
+        <button type="button" className={`pill-toggle ${value ? 'on' : ''}`} aria-pressed={!!value} title={field.help} data-testid={`param-${field.key}`} onClick={() => onChange(!value)}>
           {value && <Icon name="check" size={18} stroke={2.2} />} {field.label}
         </button>
       );

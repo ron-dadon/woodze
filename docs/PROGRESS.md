@@ -626,3 +626,12 @@ The user doesn't need projects from the IndexedDB era. Removed
 * The GitHub deploy token needs a Zone policy for `dadonlabs.com` (Workers
   Routes: Edit, DNS: Edit, Zone: Read) to keep the domain attached; the user
   adds it, and the Google client needs the new callback URI.
+
+## Session 22 — 2026-12-01 — staggered screws and nails
+
+* New "Stagger rows" toggle for screws and nails (`stagger` param,
+  `layout` in `model/joints.ts`): with 2+ rows, row 1 gets positions 1, 3,
+  5…, row 2 gets 2, 4…, odd / even rows repeat. DESIGN.md "Fastener layout".
+* Tests: `model/stagger.test.ts` (2 and 4 rows, one row, dowels excluded).
+  Checked in the app on the example stool (5 per row × 2 rows → 5 screws in
+  a zigzag in the 3D view and the contact strip).

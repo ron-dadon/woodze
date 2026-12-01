@@ -174,9 +174,12 @@ function layout(c: Contact, p: JointParams): Vec3[] {
     : spread(c.rect.min[u], c.rect.max[u], num(p, 'count', 2), inset, minGap);
   const rows = Math.max(1, Math.round(num(p, 'rows', 1)));
   const vs = spread(c.rect.min[v], c.rect.max[v], rows, inset, minGap);
+  // staggered: row 1 takes positions 1, 3, 5…, row 2 takes 2, 4, 6…, and so on alternately
+  const stagger = p.stagger === true && vs.length > 1;
   const pts: Vec3[] = [];
-  for (const uu of us)
-    for (const vv of vs) {
+  for (const [i, uu] of us.entries())
+    for (const [r, vv] of vs.entries()) {
+      if (stagger && i % 2 !== r % 2) continue;
       const pt: Vec3 = [0, 0, 0];
       pt[c.axis] = c.plane;
       pt[u] = uu;
@@ -258,6 +261,17 @@ const fastenerFields: ParamField[] = [
   },
 ];
 
+/** Screws and nails can alternate between rows (dowels and pocket screws can't). */
+const drivenFields: ParamField[] = [
+  ...fastenerFields,
+  {
+    key: 'stagger',
+    label: 'Stagger rows',
+    kind: 'bool',
+    help: 'With 2+ rows: row 1 takes positions 1, 3, 5…, row 2 takes 2, 4, 6…, alternating.',
+  },
+];
+
 /**
  * Screws and nails are driven *through* A into B, so A must be shallow enough
  * along the contact normal for the longest stock fastener to cross it and still
@@ -328,9 +342,10 @@ const screws: JointSpec = {
       length: nextStandard(SCREW_LENGTHS, tA + Math.min(bDepth(ctx) * (2 / 3), 50)),
       diameter: 4,
       positions: [],
+      stagger: false,
     };
   },
-  fields: fastenerFields,
+  fields: drivenFields,
   compute: throughFasteners('screw'),
 };
 
@@ -350,9 +365,10 @@ const nails: JointSpec = {
       length: nextStandard(NAIL_LENGTHS, tA * 2.5),
       diameter: 2.8,
       positions: [],
+      stagger: false,
     };
   },
-  fields: fastenerFields,
+  fields: drivenFields,
   compute: throughFasteners('nail'),
 };
 
@@ -381,7 +397,7 @@ const dowels: JointSpec = {
     const c = ctx.contact!;
     const len = num(p, 'length', 40);
     const dia = num(p, 'diameter', 8);
-    const fasteners = layout(c, p).map((pt) => ({
+    const fasteners = layout(c, { ...p, stagger: false }).map((pt) => ({
       kind: 'dowel' as const,
       start: along(pt, c.axis, -c.sign * (len / 2)),
       end: along(pt, c.axis, c.sign * (len / 2)),

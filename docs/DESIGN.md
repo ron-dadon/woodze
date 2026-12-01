@@ -280,6 +280,13 @@ ordinate dimension line: ticks at 0, each fastener and the end, labelled with
 the distance from the start (the numbers "Manual positions" takes); labels
 that would overlap (measured in px) drop to further rows.
 
+**Stagger rows** (screws and nails, param `stagger`, off by default): with 2+
+rows, positions alternate between rows — row 1 takes the 1st, 3rd, 5th…
+position, row 2 the 2nd, 4th…, and further rows repeat odd / even. The
+positions themselves (count, inset, manual offsets) are unchanged; only which
+row each one lands on. One row ignores it. Dowels and pocket screws don't
+offer it.
+
 ### Joint highlight from the joints list
 
 Hovering a row in the joints list (mouse; keyboard focus too) sets
