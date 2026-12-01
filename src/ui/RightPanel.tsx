@@ -33,6 +33,7 @@ import {
 import { enterComponent } from '../viewport/interaction';
 import { applyJoinRequest, candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
 import { recallParams } from '../model/joinMemory';
+import { downloadCutListPdf } from './cutlistPdf';
 import { buildSceneData } from '../viewport/sceneData';
 import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
@@ -497,9 +498,17 @@ function CutList() {
           </p>
         </section>
       </div>
-      <div className="panel-foot">
+      <div className="panel-foot two-col">
         <button className="btn" onClick={csv}>
-          <Icon name="export" /> Download CSV
+          <Icon name="export" /> CSV
+        </button>
+        <button
+          className="btn primary"
+          disabled={!cl.parts.length}
+          onClick={() => void downloadCutListPdf(project.name, cl, u).catch((e) => useStore.getState().toast(`Couldn’t make the PDF: ${(e as Error).message}`, 'error'))}
+          data-testid="cutlist-pdf"
+        >
+          <Icon name="export" /> Printable PDF
         </button>
       </div>
     </>
