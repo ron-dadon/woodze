@@ -870,6 +870,38 @@ select {
   background: var(--assist-tint);
   color: var(--assist-text);
 }
+.view-pop {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-menu);
+}
+.view-net {
+  display: grid;
+  grid-template-columns: repeat(4, 60px);
+  grid-auto-rows: 44px;
+  gap: 4px;
+}
+.view-pop button {
+  width: auto;
+  height: 44px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.view-pop button.on {
+  border-color: var(--ink);
+}
+.view-pop .view-iso {
+  width: 100%;
+}
 .vg-sep {
   height: 1px;
   background: var(--line);

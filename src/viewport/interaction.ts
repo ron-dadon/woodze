@@ -2,7 +2,7 @@
  * Pointer interaction: tap to select, drag on a face to move with snapping
  * (docs/DESIGN.md §5). Works for mouse, pen and touch via Pointer Events.
  */
-import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
+import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, getContextAssemblyId, type MatePick } from '../store/useStore';
 import { suggestMateType } from '../model/mate';
@@ -136,6 +136,8 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const hit = new Vector3();
 
   const worldPerPixel = () => {
+    // orthographic frustum is in pixels: one pixel is 1 / zoom world units
+    if ((camera as OrthographicCamera).isOrthographicCamera) return 1 / (camera as OrthographicCamera).zoom;
     const cam = camera as PerspectiveCamera;
     const dist = cam.position.distanceTo(grab);
     const h = dom.getBoundingClientRect().height || 1;

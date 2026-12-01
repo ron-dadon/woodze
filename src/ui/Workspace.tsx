@@ -273,30 +273,76 @@ function SnapChip() {
   );
 }
 
+const VIEW_LABEL: Record<ViewDir, string> = {
+  iso: 'Iso',
+  front: 'Front',
+  back: 'Back',
+  left: 'Left',
+  right: 'Right',
+  top: 'Top',
+  bottom: 'Bottom',
+};
+
+/** The six sides laid out as an unfolded cube around Front, plus Iso. */
+const VIEW_NET: (ViewDir | null)[][] = [
+  [null, 'top', null, null],
+  ['left', 'front', 'right', 'back'],
+  [null, 'bottom', null, null],
+];
+
 function ViewGroup() {
   const view = useStore((s) => s.view);
+  const projection = useStore((s) => s.projection);
   const snapping = useStore((s) => s.snapping);
   const xray = useStore((s) => s.xray);
   const s = useStore.getState;
-  const views: [ViewDir, string][] = [
-    ['3d', '3D'],
-    ['front', 'Front'],
-    ['top', 'Top'],
-    ['side', 'Side'],
-  ];
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [open]);
+  const pick = (v: ViewDir) => {
+    s().set({ view: v, frameRequest: s().frameRequest + 1 });
+    setOpen(false);
+  };
+  const ortho = projection === 'orthographic';
   return (
     <div className="view-group" role="group" aria-label="View">
-      {views.map(([v, l]) => (
-        <button
-          key={v}
-          aria-pressed={view === v}
-          className={view === v ? 'on' : ''}
-          onClick={() => s().set({ view: v, frameRequest: s().frameRequest + 1 })}
-          data-testid={`view-${v}`}
-        >
-          {l}
+      <div className="menu-anchor" ref={ref}>
+        <button className="on" aria-haspopup="true" aria-expanded={open} title="View direction" onClick={() => setOpen(!open)} data-testid="view-menu">
+          {VIEW_LABEL[view]}
         </button>
-      ))}
+        {open && (
+          <div className="view-pop" role="menu" aria-label="View direction">
+            <div className="view-net">
+              {VIEW_NET.flat().map((v, i) =>
+                v ? (
+                  <button key={v} role="menuitemradio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => pick(v)} data-testid={`view-${v}`}>
+                    {VIEW_LABEL[v]}
+                  </button>
+                ) : (
+                  <span key={i} />
+                ),
+              )}
+            </div>
+            <button role="menuitemradio" aria-checked={view === 'iso'} className={`view-iso ${view === 'iso' ? 'on' : ''}`} onClick={() => pick('iso')} data-testid="view-iso">
+              Iso
+            </button>
+          </div>
+        )}
+      </div>
+      <button
+        aria-pressed={ortho}
+        className={ortho ? 'on-soft' : ''}
+        title={ortho ? 'Orthographic: no perspective, parallel lines stay parallel (tap for perspective)' : 'Perspective (tap for orthographic)'}
+        onClick={() => s().set({ projection: ortho ? 'perspective' : 'orthographic' })}
+        data-testid="projection"
+      >
+        {ortho ? 'Ortho' : 'Persp'}
+      </button>
       <div className="vg-sep" />
       <button aria-label="Fit all parts in view" title="Fit all" onClick={() => s().set({ frameRequest: s().frameRequest + 1 })}>
         <Icon name="fit" />

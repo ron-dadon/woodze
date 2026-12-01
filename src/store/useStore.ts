@@ -40,7 +40,8 @@ export interface JoinRequest {
 export type LeftPanel = 'library' | 'scene' | null;
 export type RightTab = 'inspector' | 'cutlist';
 export type Screen = 'editor' | 'projects';
-export type ViewDir = '3d' | 'front' | 'top' | 'side';
+export type ViewDir = 'iso' | 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
+export type Projection = 'perspective' | 'orthographic';
 
 /** A picked mate reference: the context-level instance it belongs to + geometry (context coords). */
 export interface MatePick extends MateRef {
@@ -93,6 +94,7 @@ interface State {
   /** draft name while the Make component panel is open */
   makeComponent: { name: string } | null;
   view: ViewDir;
+  projection: Projection;
   toasts: Toast[];
   /** bumps when the camera should frame the scene */
   frameRequest: number;
@@ -133,7 +135,8 @@ export const useStore = create<State>((set, get) => ({
   rightOpen: true,
   newPartOpen: false,
   makeComponent: null,
-  view: '3d',
+  view: 'iso',
+  projection: 'perspective',
   toasts: [],
   frameRequest: 0,
 
@@ -177,7 +180,7 @@ export const useStore = create<State>((set, get) => ({
       makeComponent: null,
       saveState: 'saved',
       screen,
-      view: '3d',
+      view: 'iso',
       frameRequest: get().frameRequest + 1,
     });
   },

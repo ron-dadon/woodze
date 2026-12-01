@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, Line, OrbitControls } from '@react-three/drei';
-import { Box3 as TBox3, Quaternion, Vector3, type PerspectiveCamera } from 'three';
+import { Box3 as TBox3, OrthographicCamera, PerspectiveCamera, Quaternion, Vector3, type Camera } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore, type ViewDir } from '../store/useStore';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
@@ -289,43 +289,116 @@ function InteractionBinder({ controls }: { controls: React.RefObject<OrbitContro
   return null;
 }
 
+/** Direction from the target to the camera for each view (tiny offsets keep straight-down views off the pole). */
 const VIEW_DIRS: Record<ViewDir, Vector3> = {
-  '3d': new Vector3(1, 0.75, 1.15),
-  front: new Vector3(0, 0.02, 1),
-  top: new Vector3(0, 1, 0.002),
-  side: new Vector3(1, 0.02, 0),
+  iso: new Vector3(1, 0.75, 1.15),
+  front: new Vector3(0, 0.0001, 1),
+  back: new Vector3(0, 0.0001, -1),
+  right: new Vector3(1, 0.0001, 0),
+  left: new Vector3(-1, 0.0001, 0),
+  top: new Vector3(0, 1, 0.0001),
+  bottom: new Vector3(0, -1, 0.0001),
 };
 
-/** Frames the camera on the scene on load, "fit", or a view change (3D / Front / Top / Side). */
+const isOrtho = (c: Camera): c is OrthographicCamera => (c as OrthographicCamera).isOrthographicCamera === true;
+
+/** orbit target to restore on the controls rebuilt after a camera swap */
+let pendingTarget: Vector3 | null = null;
+
+/**
+ * Perspective / orthographic (toolbar toggle). R3F holds one default camera;
+ * switching swaps it for the other kind, keeping the view: same direction and
+ * target, and the same visible height at the target (perspective distance ↔
+ * orthographic zoom). The orbit controls are rebuilt for the new camera, so
+ * the target is handed over through `pendingTarget`.
+ */
+function CameraSwitch({ controls }: { controls: React.RefObject<OrbitControlsImpl | null> }) {
+  const projection = useStore((s) => s.projection);
+  const { camera, set, size } = useThree();
+  const [persp] = useState(() => camera as PerspectiveCamera);
+  const [ortho] = useState(() => new OrthographicCamera(-1, 1, 1, -1, -200000, 200000));
+  useLayoutEffect(() => {
+    const next = projection === 'orthographic' ? ortho : persp;
+    if (camera === next) return;
+    const target = controls.current?.target.clone() ?? new Vector3();
+    const dir = camera.position.clone().sub(target);
+    const dist = Math.max(dir.length(), 1);
+    dir.normalize();
+    const halfTan = Math.tan((persp.fov * Math.PI) / 360);
+    if (isOrtho(next)) {
+      const visibleH = 2 * dist * halfTan;
+      next.left = -size.width / 2;
+      next.right = size.width / 2;
+      next.top = size.height / 2;
+      next.bottom = -size.height / 2;
+      next.zoom = size.height / visibleH;
+      next.position.copy(camera.position);
+    } else {
+      const visibleH = size.height / (camera as OrthographicCamera).zoom;
+      next.aspect = size.width / size.height;
+      next.position.copy(target.clone().add(dir.multiplyScalar(visibleH / (2 * halfTan))));
+    }
+    next.up.copy(camera.up);
+    next.lookAt(target);
+    next.updateProjectionMatrix();
+    pendingTarget = target;
+    set({ camera: next });
+  }, [projection, camera, persp, ortho, set, size, controls]);
+  return null;
+}
+
+/** Frames the camera on the scene on load, "fit", or a view change. */
 function CameraRig({ controls, leaves }: { controls: React.RefObject<OrbitControlsImpl | null>; leaves: RenderLeaf[] }) {
   const frameRequest = useStore((s) => s.frameRequest);
   const view = useStore((s) => s.view);
   const { camera, size } = useThree();
-  const latest = useRef({ leaves, aspect: 1 });
+  const latest = useRef({ leaves, size, camera });
   useEffect(() => {
-    latest.current = { leaves, aspect: size.height ? size.width / size.height : 1 };
+    latest.current = { leaves, size, camera };
   });
   useEffect(() => {
+    const { leaves, size, camera } = latest.current;
     const bb = new TBox3();
-    for (const l of latest.current.leaves) {
+    for (const l of leaves) {
       const half = new Vector3(l.def.length / 2, l.def.thickness / 2, l.def.width / 2);
       bb.union(new TBox3(half.clone().negate(), half).applyMatrix4(l.world));
     }
     if (bb.isEmpty()) bb.set(new Vector3(-500, 0, -500), new Vector3(500, 300, 500));
     const center = bb.getCenter(new Vector3());
     const radius = Math.max(bb.getSize(new Vector3()).length() / 2, 300);
-    const cam = camera as PerspectiveCamera;
-    const vfov = ((cam.fov ?? 45) * Math.PI) / 180;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * latest.current.aspect);
-    const dist = (radius / Math.sin(Math.min(vfov, hfov) / 2)) * 1.05;
-    camera.position.copy(center.clone().add(VIEW_DIRS[view].clone().normalize().multiplyScalar(dist)));
+    const dir = VIEW_DIRS[view].clone().normalize();
+    if (isOrtho(camera)) {
+      camera.zoom = Math.min(size.width, size.height) / (2 * radius * 1.05);
+      camera.position.copy(center.clone().add(dir.multiplyScalar(radius * 4)));
+      camera.updateProjectionMatrix();
+    } else {
+      const cam = camera as PerspectiveCamera;
+      const vfov = ((cam.fov ?? 45) * Math.PI) / 180;
+      const aspect = size.height ? size.width / size.height : 1;
+      const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+      const dist = (radius / Math.sin(Math.min(vfov, hfov) / 2)) * 1.05;
+      camera.position.copy(center.clone().add(dir.multiplyScalar(dist)));
+    }
     camera.lookAt(center);
     const c = controls.current;
     if (c) {
       c.target.copy(center);
       c.update();
     }
-  }, [frameRequest, view, camera, controls]);
+  }, [frameRequest, view, controls]);
+  return null;
+}
+
+/** Applies the orbit target carried over a camera swap once the new controls exist. */
+function TargetHandover({ controls }: { controls: React.RefObject<OrbitControlsImpl | null> }) {
+  const camera = useThree((s) => s.camera);
+  useFrame(() => {
+    const c = controls.current;
+    if (!pendingTarget || !c || c.object !== camera) return;
+    c.target.copy(pendingTarget);
+    c.update();
+    pendingTarget = null;
+  });
   return null;
 }
 
@@ -377,7 +450,9 @@ function Scene() {
     <>
       <color attach="background" args={[VIEW.viewport]} />
       <InteractionBinder controls={controls} />
+      <CameraSwitch controls={controls} />
       <CameraRig controls={controls} leaves={data.leaves} />
+      <TargetHandover controls={controls} />
       <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} />
       <Grid
         infiniteGrid
