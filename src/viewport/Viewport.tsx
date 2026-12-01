@@ -407,6 +407,26 @@ function Scene() {
           )}
         </group>
       )}
+      {drag?.lock && (
+        // Shift-drag axis lock: a long line along the locked axis through the start
+        <group matrixAutoUpdate={false} matrix={ctxMatrix}>
+          <Line
+            points={[-1, 1].map((k) => {
+              const p = [...drag.lock!.through] as [number, number, number];
+              p[drag.lock!.axis] += k * 20000;
+              p[1] += 0.5;
+              return p;
+            })}
+            color={drag.lock.axis === 0 ? '#C2410C' : '#1D4ED8'}
+            lineWidth={2}
+            dashed
+            dashSize={30}
+            gapSize={15}
+            depthTest={false}
+            renderOrder={7}
+          />
+        </group>
+      )}
       {drag?.movingBox && (
         <group matrixAutoUpdate={false} matrix={ctxMatrix}>
           {drag.guides

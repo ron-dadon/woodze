@@ -140,6 +140,19 @@ enables half-lap on crossing boards.
 * Camera: orbit is unrestricted (no polar limit) so parts can be inspected from
   below. Session 8.
 
+## 5a-bis. Shift-drag axis lock
+
+While dragging on the floor, holding **Shift** locks the move to one context
+axis — X or Z, whichever the piece had moved further along when Shift went
+down (`dominantFloorAxis`), i.e. the direction the drag started. The other
+floor axis is pinned to its start value, and snapping / push-out may only
+act along the locked axis. Pressing or releasing Shift takes effect at once
+(key listeners re-run the last pointer position); releasing frees the move.
+Shown as a long dashed line through the start (orange X, blue Z) and a
+"Locked to the X axis" chip. Lift mode already moves on Y only, so Shift
+does nothing there. (Shift at pointer-down still also adds the part to the
+selection, as before.) Session 12.
+
 ## 5a. Joined parts move together
 
 Parts connected by joints (directly or through a chain of joints, at the

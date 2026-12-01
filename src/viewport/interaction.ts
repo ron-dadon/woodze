@@ -8,7 +8,7 @@ import { useStore, getContextAssemblyId, type MatePick } from '../store/useStore
 import { suggestMateType } from '../model/mate';
 import { leafAABB, leavesOfInstance, getAssembly, resolveContext, unionBoxes } from '../model/geometry';
 import { jointGroup, setTransforms } from '../model/project';
-import { isSupported, penetrates, pushOut, restingHeight, snapDelta, type SnapGuide } from '../model/snapping';
+import { dominantFloorAxis, isSupported, penetrates, pushOut, restingHeight, snapDelta, type SnapGuide } from '../model/snapping';
 import type { Box3, Vec3 } from '../model/types';
 
 interface Env {
@@ -112,7 +112,11 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   // when dragged off it. A piece deliberately floated with Lift keeps its height
   // (it only rises if dragged over something taller).
   const onFloor = asmId === project.rootId;
-  const startBottom = unionBoxes(movingStart)?.min[1] ?? 0;
+  const startBox = unionBoxes(movingStart);
+  const startBottom = startBox?.min[1] ?? 0;
+  const startCentre: Vec3 = startBox
+    ? [(startBox.min[0] + startBox.max[0]) / 2, startBox.min[1], (startBox.min[2] + startBox.max[2]) / 2]
+    : [0, 0, 0];
   const supported = !lifting && isSupported(movingStart, others, onFloor);
   const restFallback = supported && onFloor ? 0 : startBottom;
   const restAt = (dx: number, dz: number) => restingHeight(movingStart, others, dx, dz, restFallback);
@@ -135,8 +139,20 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     return (2 * dist * Math.tan(((cam.fov ?? 45) * Math.PI) / 360)) / h;
   };
 
+  // Shift while dragging on the floor locks the move to one axis: the one the
+  // piece had moved furthest along when Shift went down. Released → free again.
+  let lockAxis: 0 | 2 | null = null;
+  let lastEv: PointerEvent | null = null;
+  let shiftDown = false;
+
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) return;
+    lastEv = ev;
+    shiftDown = ev.shiftKey;
+    update(ev);
+  };
+
+  const update = (ev: PointerEvent) => {
     if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_START_PX) return;
     dragging = true;
     const r = dom.getBoundingClientRect();
@@ -147,6 +163,12 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     if (dWorld.length() > 50000) return; // grazing angle
     const d = dWorld.applyMatrix3(ctxRotInv);
     const delta: Vec3 = [free[0] ? d.x : 0, free[1] ? d.y : 0, free[2] ? d.z : 0];
+    if (!lifting && shiftDown) lockAxis ??= dominantFloorAxis(delta);
+    else lockAxis = null;
+    const off = lockAxis === null ? null : lockAxis === 0 ? 2 : 0;
+    if (off !== null) delta[off] = 0;
+    // snapping / push-out may only move the piece along the locked axis
+    const moveFree: [boolean, boolean, boolean] = off === null ? free : [off !== 0 && free[0], free[1], off !== 2 && free[2]];
     let support: Box3 | null = null;
     if (!lifting) {
       // rise onto / drop off parts: the grab point follows the cursor on a
@@ -160,8 +182,8 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
         const raised = plane.clone().translate(ctxUp.clone().multiplyScalar(dy));
         if (!raycaster.ray.intersectPlane(raised, hit)) break;
         const d2 = hit.clone().sub(grab).applyMatrix3(ctxRotInv);
-        delta[0] = d2.x;
-        delta[2] = d2.z;
+        delta[0] = off === 0 ? 0 : d2.x;
+        delta[2] = off === 2 ? 0 : d2.z;
       }
     }
     const st = useStore.getState();
@@ -169,7 +191,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
       min: [b.min[0] + delta[0], b.min[1] + delta[1], b.min[2] + delta[2]] as Vec3,
       max: [b.max[0] + delta[0], b.max[1] + delta[1], b.max[2] + delta[2]] as Vec3,
     }));
-    const snap = snapDelta(moved, others, free, {
+    const snap = snapDelta(moved, others, moveFree, {
       threshold: SNAP_PX * worldPerPixel(),
       floor: onFloor,
       grid: st.snapping ? 5 : 1,
@@ -177,13 +199,13 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     });
     const snapped: Vec3 = [delta[0] + snap.delta[0], delta[1] + snap.delta[1], delta[2] + snap.delta[2]];
     for (const i of passThrough) if (!movingStart.some((m) => penetrates(m, others[i], delta))) passThrough.delete(i);
-    lastDelta = st.snapping ? pushOut(movingStart, others, free, snapped, passThrough) : snapped;
+    lastDelta = st.snapping ? pushOut(movingStart, others, moveFree, snapped, passThrough) : snapped;
     if (!lifting) {
       // snapping / push-out may have moved the centre on or off a part
       const rest = restAt(lastDelta[0], lastDelta[2]);
       if (Math.abs(rest.y - startBottom - lastDelta[1]) > 1e-6) {
         lastDelta[1] = rest.y - startBottom;
-        if (st.snapping) lastDelta = pushOut(movingStart, others, free, lastDelta, passThrough);
+        if (st.snapping) lastDelta = pushOut(movingStart, others, moveFree, lastDelta, passThrough);
       }
       support = rest.support;
     }
@@ -201,6 +223,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
       ids,
       delta: lastDelta,
       guides,
+      lock: lockAxis === null ? undefined : { axis: lockAxis, through: startCentre },
       movingBox: {
         min: [movingBox.min[0] + pushed[0], movingBox.min[1] + pushed[1], movingBox.min[2] + pushed[2]],
         max: [movingBox.max[0] + pushed[0], movingBox.max[1] + pushed[1], movingBox.max[2] + pushed[2]],
@@ -242,6 +265,12 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const cancel = (ev: PointerEvent) => {
     if (ev.pointerId === pointerId) finish(false);
   };
+  // pressing / releasing Shift mid-drag takes effect without moving the pointer
+  const key = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Shift' || ev.shiftKey === shiftDown) return;
+    shiftDown = ev.shiftKey;
+    if (lastEv && dragging) update(lastEv);
+  };
   // a second finger means the user wants to orbit/zoom: abort the drag
   const otherDown = (ev: PointerEvent) => {
     if (ev.pointerId !== pointerId) finish(false);
@@ -251,6 +280,8 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', cancel);
     window.removeEventListener('pointerdown', otherDown, true);
+    window.removeEventListener('keydown', key);
+    window.removeEventListener('keyup', key);
     if (controls) controls.enabled = true;
     activeCleanup = null;
   };
@@ -259,6 +290,8 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', cancel);
   window.addEventListener('pointerdown', otherDown, true);
+  window.addEventListener('keydown', key);
+  window.addEventListener('keyup', key);
 }
 
 /** World matrix of the current edit context. */

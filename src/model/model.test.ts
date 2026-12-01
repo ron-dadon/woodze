@@ -568,3 +568,12 @@ describe('stacking (restingHeight)', () => {
     expect(isSupported([{ min: [100, 50, 200], max: [138, 650, 238] }] as never, [frameRail], true)).toBe(false);
   });
 });
+
+describe('Shift-drag axis lock', () => {
+  it('locks to the floor axis the drag has moved furthest along', async () => {
+    const { dominantFloorAxis } = await import('./snapping');
+    expect(dominantFloorAxis([30, 0, -10])).toBe(0);
+    expect(dominantFloorAxis([5, 40, -12])).toBe(2);
+    expect(dominantFloorAxis([-50, 0, 49])).toBe(0);
+  });
+});

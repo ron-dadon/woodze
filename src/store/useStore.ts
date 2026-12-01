@@ -20,6 +20,8 @@ export interface DragState {
   guides: SnapGuide[];
   /** union of the moved boxes (context frame), for drawing guides */
   movingBox?: Box3;
+  /** Shift-drag axis lock: the context axis, and the start centre the line runs through */
+  lock?: { axis: 0 | 2; through: Vec3 };
 }
 
 export interface JoinRequest {

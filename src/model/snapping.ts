@@ -216,3 +216,11 @@ export function isSupported(moving: Box3[], others: Box3[], floor: boolean): boo
   const r = restingHeight(moving, others, 0, 0, -Infinity);
   return !!r.support && Math.abs(r.y - all.min[1]) < SUPPORT_EPS;
 }
+
+/**
+ * Shift-drag axis lock (docs/DESIGN.md §5): the floor axis (context X or Z)
+ * the piece has moved furthest along so far — the direction the drag started.
+ */
+export function dominantFloorAxis(delta: Vec3): 0 | 2 {
+  return Math.abs(delta[0]) >= Math.abs(delta[2]) ? 0 : 2;
+}

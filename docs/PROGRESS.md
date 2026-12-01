@@ -413,3 +413,21 @@ component.
   together, still stacked; typing X = 100 moved both. Note: the earlier
   "clicks don't select" during testing was the test clicking beside the board,
   not a bug.
+
+## Session 12 — 2026-12-01 (morning) — Shift-drag axis lock
+
+**Request**: holding Shift while dragging a part should lock the move to the
+direction the drag started.
+
+* `dominantFloorAxis` (snapping.ts); drag handler in `interaction.ts` keeps
+  `lockAxis` while Shift is held, pins the other floor axis, restricts snap /
+  push-out to the locked axis; keydown / keyup Shift re-run the last pointer
+  position. `DragState.lock` → dashed axis line (Viewport) + lock chip
+  (Workspace). Hint text mentions it.
+* **Tests**: 1 new (80 pass).
+* **Browser** (the test browser can't hold Shift during a real drag, so the
+  drag was started through the app's own `onPartPointerDown` with real
+  window pointer / key events): free move (85, 35) → Shift: locked X, z back
+  to 0, chip "Locked to the X axis"; diagonal move stayed on X (240, 0);
+  releasing Shift freed it (240, 200); Shift again + release → committed at
+  x 240, z 0. Screenshot showed the blue dashed Z line and chip.
