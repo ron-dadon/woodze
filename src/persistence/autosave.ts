@@ -1,9 +1,16 @@
 /**
- * Autosave: debounce project changes into IndexedDB. Also restores the last
- * opened project at startup.
+ * Saving (docs/BACKEND.md §6).
+ *
+ * * Signed in: project changes are saved to the account (debounced PUT to the
+ *   API, with a viewport thumbnail). Startup resumes the most recently edited
+ *   project.
+ * * Signed out: nothing is stored anywhere. One project lives in memory; the
+ *   user keeps it by exporting a file. Leaving with changes since the last
+ *   export / import asks first.
  */
 import { useStore } from '../store/useStore';
-import { lastProjectId, loadProject, saveProject } from './db';
+import { devSignIn, getAuth, listCloudProjects, loadCloudProject, saveCloudProject, signInWithGoogle, signOut } from './api';
+import { validateProject } from '../model/projectSchema';
 import { createProject } from '../model/project';
 import { buildExampleProject } from '../model/example';
 
@@ -35,58 +42,180 @@ export function captureThumb(): string | undefined {
   }
 }
 
-export async function initPersistence(): Promise<void> {
-  try {
-    const id = await lastProjectId();
-    const p = id ? await loadProject(id) : undefined;
-    if (p) useStore.getState().loadProject(p);
-    else {
-      // first visit: start with the example so the app isn't an empty void
-      const example = buildExampleProject();
-      useStore.getState().loadProject(example);
-      await saveProject(example);
+export const signedIn = () => !!useStore.getState().auth.user;
+
+let started: Promise<void> | null = null;
+
+/**
+ * Load who is signed in and the project to start with. Runs once per page,
+ * even if called again (React's development mode runs effects twice).
+ */
+export function initPersistence(): Promise<void> {
+  started ??= start();
+  return started;
+}
+
+async function start(): Promise<void> {
+  const auth = await getAuth();
+  useStore.setState({ auth });
+  // sign-in came back with an error (?signin_error=…)
+  const params = new URLSearchParams(window.location.search);
+  const failed = params.get('signin_error');
+  if (failed) {
+    params.delete('signin_error');
+    const q = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
+    useStore.getState().toast(failed === 'cancelled' ? 'Sign-in cancelled.' : 'Sign-in failed — please try again.', 'error');
+  }
+
+  if (auth.user) {
+    try {
+      const carried = takeCarried();
+      const list = await listCloudProjects();
+      if (carried) {
+        // the project being worked on when signing in comes along into the account
+        await saveCloudProject(carried);
+        useStore.getState().loadProject(carried);
+        useStore.getState().toast(`Saved “${carried.name}” to your account.`);
+      } else if (list.length) useStore.getState().loadProject(await loadCloudProject(list[0].id));
+      else {
+        // first sign-in: start with the example, saved to the account
+        const example = buildExampleProject();
+        await saveCloudProject(example);
+        useStore.getState().loadProject(example);
+      }
+    } catch (e) {
+      console.error(e);
+      useStore.getState().loadProject(createProject());
+      useStore.setState({ saveState: 'error' });
+      useStore.getState().toast(`Couldn’t load your projects: ${(e as Error).message}`, 'error');
     }
-  } catch (e) {
-    console.error(e);
-    useStore.getState().loadProject(createProject());
-    useStore.getState().toast('Local storage unavailable — changes will not be saved.', 'error');
+  } else {
+    // signed out: the example, in memory only
+    useStore.getState().loadProject(buildExampleProject());
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   useStore.subscribe((s, prev) => {
-    if (s.project === prev.project) return;
-    if (s.saveState !== 'unsaved') return;
+    if (s.project !== prev.project && !s.auth.user && s.saveState === 'unsaved') carryWorthy = true;
+    if (s.project === prev.project || !s.auth.user || s.saveState !== 'unsaved') return;
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const project = useStore.getState().project;
-      useStore.setState({ saveState: 'saving' });
-      try {
-        await saveProject(project, captureThumb());
-        if (useStore.getState().project === project) useStore.setState({ saveState: 'saved' });
-        else useStore.setState({ saveState: 'unsaved' });
-      } catch (e) {
-        console.error(e);
-        useStore.setState({ saveState: 'error' });
-      }
-    }, DEBOUNCE_MS);
+    timer = setTimeout(() => void saveNow(), DEBOUNCE_MS);
   });
 
   window.addEventListener('beforeunload', (e) => {
-    if (useStore.getState().saveState !== 'saved') {
-      void saveProject(useStore.getState().project);
-      e.preventDefault();
-    }
+    const st = useStore.getState();
+    if (st.saveState === 'saved' || leavingToSignIn) return;
+    if (st.auth.user) void saveNow(); // best effort; the prompt gives it time
+    e.preventDefault();
   });
 }
 
-/** Save immediately (used before switching projects). */
+let inFlight: Promise<void> | null = null;
+
+/** Save the current project to the account now (signed in only). */
+async function saveNow(thumb = captureThumb()): Promise<void> {
+  if (!signedIn()) return;
+  if (inFlight) await inFlight;
+  const project = useStore.getState().project;
+  useStore.setState({ saveState: 'saving' });
+  inFlight = (async () => {
+    try {
+      await saveCloudProject(project, thumb);
+      // edits made while saving keep the state "unsaved" (and are saved next)
+      useStore.setState({ saveState: useStore.getState().project === project ? 'saved' : 'unsaved' });
+    } catch (e) {
+      console.error(e);
+      useStore.setState({ saveState: 'error' });
+    } finally {
+      inFlight = null;
+    }
+  })();
+  await inFlight;
+}
+
+/** Save immediately before switching projects (signed in). Signed out: nothing to do. */
 export async function flushSave(): Promise<void> {
+  if (!signedIn()) return;
   const s = useStore.getState();
+  // refresh the thumbnail even when nothing changed
   if (s.saveState === 'saved') {
     const thumb = captureThumb();
-    if (thumb) await saveProject(s.project, thumb);
+    if (thumb) await saveCloudProject(s.project, thumb).catch(() => undefined);
     return;
   }
-  await saveProject(s.project, captureThumb());
-  useStore.setState({ saveState: 'saved' });
+  await saveNow();
+}
+
+/**
+ * Signed out, the in-memory project is the only copy: replacing it (new,
+ * open a file) asks first when it has changes since the last export.
+ */
+export function confirmDiscard(): boolean {
+  const s = useStore.getState();
+  if (s.auth.user || s.saveState === 'saved') return true;
+  return window.confirm(`“${s.project.name}” has changes that aren’t exported. Replace it anyway? (Export it first to keep it.)`);
+}
+
+// ------------------------------------------------------------------ sign-in / out
+
+const CARRY_KEY = 'woodze_carry';
+/** the signed-out project was edited or opened from a file (worth keeping on sign-in) */
+let carryWorthy = false;
+let leavingToSignIn = false;
+export function markCarryWorthy() {
+  carryWorthy = true;
+}
+
+/**
+ * Sign in (Google, or the local dev account). The page reloads / redirects,
+ * which would lose the signed-out project, so a project worth keeping rides
+ * along in sessionStorage (this tab only, removed on return) and is saved to
+ * the account by initPersistence.
+ */
+export async function beginSignIn(provider: 'google' | 'dev') {
+  if (!signedIn() && carryWorthy) {
+    try {
+      sessionStorage.setItem(CARRY_KEY, JSON.stringify(useStore.getState().project));
+      leavingToSignIn = true; // the project is safe: no "leave site?" prompt
+    } catch {
+      // storage blocked / full: sign-in still works; the browser warns before leaving
+    }
+  } else if (!signedIn()) leavingToSignIn = true; // nothing worth keeping
+  if (provider === 'google') signInWithGoogle(window.location.pathname);
+  else {
+    try {
+      await devSignIn();
+      window.location.reload();
+    } catch (e) {
+      useStore.getState().toast(`Dev sign-in failed: ${(e as Error).message}`, 'error');
+    }
+  }
+}
+
+function takeCarried() {
+  let text: string | null = null;
+  try {
+    text = sessionStorage.getItem(CARRY_KEY);
+    sessionStorage.removeItem(CARRY_KEY);
+  } catch {
+    return null;
+  }
+  if (!text) return null;
+  try {
+    return validateProject(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
+export async function signOutAndReload() {
+  await flushSave().catch(() => undefined);
+  try {
+    await signOut();
+  } catch (e) {
+    useStore.getState().toast(`Couldn’t sign out: ${(e as Error).message}`, 'error');
+    return;
+  }
+  window.location.assign('/');
 }

@@ -1,8 +1,14 @@
 # Woodze
 
-Browser-based 3D designer for wood projects. Pure frontend — no backend, projects
-live in your browser (IndexedDB) and can be exported / imported as `.woodze.json` (older `.woodler.json` files still import)
-files. Tablet & touch friendly.
+Browser-based 3D designer for wood projects. Tablet & touch friendly.
+
+* **Signed in with Google**: projects are saved to your account (Cloudflare
+  Worker + D1) as you edit, and open on any device.
+* **Without an account**: nothing is stored — one project at a time, kept by
+  exporting / importing a `.woodze.json` file (older `.woodler.json` files
+  still import).
+
+Backend design: [docs/BACKEND.md](docs/BACKEND.md).
 
 ## What you can do
 
@@ -29,7 +35,7 @@ files. Tablet & touch friendly.
   joinable). Explode turns one back into parts.
 * **Cut list** — parts grouped with quantities, lengths include tenons / dado
   inserts, plus hardware counts. Download as CSV.
-* **Projects** — autosaved locally, project browser, export / import files.
+* **Projects** — signed in: autosaved to your account, project browser; always: export / import files.
 * Undo / redo for everything.
 
 Shortcuts (keyboard optional): `Ctrl/Cmd+Z` undo, `Ctrl+Shift+Z` / `Ctrl+Y` redo,
@@ -43,19 +49,25 @@ acting, blue = assisting). Details in [docs/DESIGN.md §10](docs/DESIGN.md).
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (vitest)
-npm run build      # typecheck + production build into dist/
+cp .dev.vars.example .dev.vars   # local secrets / dev sign-in (git-ignored)
+npm run db:migrate:local         # create the local D1 database (once, and after new migrations)
+npm run dev                      # app + API Worker on http://localhost:5173
+npm test                         # app tests + Worker tests (inside workerd, local D1)
+npm run build                    # production build: dist/client (app) + dist/woodze (Worker)
 ```
+
+Locally, **Dev sign-in** signs in a fake account without Google (only on
+localhost, only with `DEV_LOGIN=1`). Real Google sign-in and deploying:
+[docs/BACKEND.md](docs/BACKEND.md) §5 and §7.
 
 To try on a tablet on the same network: `npm run dev -- --host` and open the
 printed LAN URL.
 
-`dist/` is static (relative asset paths) — host it anywhere (GitHub Pages,
-Netlify, S3…).
+Deploy to Cloudflare (free tier): `npm run deploy` — see docs/BACKEND.md §7.
 
 ## Docs
 
 * [docs/PLAN.md](docs/PLAN.md) — requirements → features, milestones, out of scope
+* [docs/BACKEND.md](docs/BACKEND.md) — accounts, API, Google sign-in, local dev, deploying
 * [docs/DESIGN.md](docs/DESIGN.md) — stack choices, data model, geometry, snapping, joints, persistence, file format
 * [docs/PROGRESS.md](docs/PROGRESS.md) — session log: what was done, when and why

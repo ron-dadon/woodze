@@ -10,7 +10,11 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b && tsc -p worker/tsconfig.json",
+    "db:migrate:local": "wrangler d1 migrations apply woodze --local",
+    "db:migrate:remote": "wrangler d1 migrations apply woodze --remote",
+    "cf-typegen": "wrangler types worker-configuration.d.ts",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
@@ -28,6 +32,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.70.2",
+    "@cloudflare/vitest-plugin": "^1.10.1",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -38,6 +44,7 @@
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.169.1"
   }
 }

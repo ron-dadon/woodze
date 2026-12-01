@@ -30,8 +30,8 @@ import { applyJoinRequest, candidatePairs, newJoinRequest } from './joinLogic';
 import { buildSceneData } from '../viewport/sceneData';
 import { newId } from '../model/ids';
 import { FILE_EXTENSION, parseProjectFile, serializeProject } from '../model/fileFormat';
-import { deleteProject, loadProject, saveProject } from '../persistence/db';
-import { flushSave } from '../persistence/autosave';
+import { deleteCloudProject, loadCloudProject, saveCloudProject } from '../persistence/api';
+import { confirmDiscard, flushSave, markCarryWorthy, signedIn } from '../persistence/autosave';
 import { buildExampleProject } from '../model/example';
 
 const st = () => useStore.getState();
@@ -237,35 +237,54 @@ export function exitContext(levels = 1) {
 
 // ------------------------------------------------------------------ projects & files
 
+/**
+ * Start a new project (or the example). Signed in it is saved to the account
+ * right away; signed out it replaces the one in-memory project (asks first if
+ * that has unexported changes).
+ */
 export async function newProject(example = false) {
+  if (!confirmDiscard()) return;
   await flushSave();
   const p = example ? buildExampleProject() : createProject();
-  await saveProject(p);
+  if (signedIn()) {
+    try {
+      await saveCloudProject(p);
+    } catch (e) {
+      st().toast(`Couldn’t create the project: ${(e as Error).message}`, 'error');
+      return;
+    }
+  }
   st().loadProject(p);
 }
 
+/** Open one of your cloud projects (signed in). */
 export async function openProject(id: string) {
   await flushSave();
-  const p = await loadProject(id);
-  if (!p) {
-    st().toast('Project not found.', 'error');
-    return;
+  try {
+    st().loadProject(await loadCloudProject(id));
+  } catch (e) {
+    st().toast(`Couldn’t open the project: ${(e as Error).message}`, 'error');
   }
-  await saveProject(p); // marks it as last opened
-  st().loadProject(p);
 }
 
 export async function removeProject(id: string) {
-  await deleteProject(id);
+  try {
+    await deleteCloudProject(id);
+  } catch (e) {
+    st().toast(`Couldn’t delete: ${(e as Error).message}`, 'error');
+    return;
+  }
   if (st().project.id === id) {
     const p = createProject();
-    await saveProject(p);
+    await saveCloudProject(p).catch(() => undefined);
     st().loadProject(p);
   }
 }
 
 export function exportProject() {
   downloadProject(st().project);
+  // signed out, the exported file is the saved copy
+  if (!signedIn()) st().set({ saveState: 'saved' });
 }
 
 function downloadProject(p: Project) {
@@ -284,10 +303,13 @@ export async function importProjectFile(file: File) {
   try {
     const text = await file.text();
     const p = parseProjectFile(text);
+    if (!confirmDiscard()) return;
     await flushSave();
-    await saveProject(p);
+    // signed in, an imported file becomes one of your projects
+    if (signedIn()) await saveCloudProject(p);
+    else markCarryWorthy();
     st().loadProject(p);
-    st().toast(`Imported "${p.name}".`);
+    st().toast(signedIn() ? `Imported "${p.name}" into your projects.` : `Opened "${p.name}".`);
   } catch (e) {
     st().toast(`Import failed: ${(e as Error).message}`, 'error');
   }
@@ -325,10 +347,13 @@ export function joinWith(otherId: string) {
 }
 
 export async function duplicateProjectById(id: string) {
-  const p = await loadProject(id);
-  if (!p) return;
-  const copy = { ...structuredClone(p), id: newId('prj'), name: `${p.name} copy`, updatedAt: new Date().toISOString() };
-  await saveProject(copy, undefined, false);
+  try {
+    const p = await loadCloudProject(id);
+    const copy = { ...structuredClone(p), id: newId('prj'), name: `${p.name} copy`, updatedAt: new Date().toISOString() };
+    await saveCloudProject(copy);
+  } catch (e) {
+    st().toast(`Couldn’t duplicate: ${(e as Error).message}`, 'error');
+  }
 }
 
 export async function renameProjectById(id: string, name: string) {
@@ -337,14 +362,21 @@ export async function renameProjectById(id: string, name: string) {
     await flushSave();
     return;
   }
-  const p = await loadProject(id);
-  if (!p) return;
-  await saveProject({ ...p, name }, undefined, false);
+  try {
+    const p = await loadCloudProject(id);
+    await saveCloudProject({ ...p, name, updatedAt: new Date().toISOString() });
+  } catch (e) {
+    st().toast(`Couldn’t rename: ${(e as Error).message}`, 'error');
+  }
 }
 
 export async function exportProjectById(id: string) {
-  const p = id === st().project.id ? st().project : await loadProject(id);
-  if (p) downloadProject(p);
+  try {
+    const p = id === st().project.id ? st().project : await loadCloudProject(id);
+    downloadProject(p);
+  } catch (e) {
+    st().toast(`Couldn’t export: ${(e as Error).message}`, 'error');
+  }
 }
 
 export async function goToProjects() {

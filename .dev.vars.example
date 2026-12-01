@@ -1,0 +1,9 @@
+# Copy to .dev.vars (git-ignored) for local development. docs/BACKEND.md §5.
+
+# Google OAuth client for DEVELOPMENT (redirect URI:
+# http://localhost:5173/api/auth/google/callback). Leave empty to use dev sign-in only.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# Offer "Dev sign-in" (a fake local user, no Google). Only honoured on localhost.
+DEV_LOGIN=1

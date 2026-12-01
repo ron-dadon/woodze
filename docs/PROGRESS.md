@@ -524,3 +524,55 @@ and rename the app to Woodze.
 * Kept on purpose: the IndexedDB name `woodler` (renaming would orphan saved
   projects); old `woodler-project` files still import (`LEGACY_FILE_FORMATS`,
   1 new test → 91 pass). The repo folder is still `woodler/`.
+
+## Session 18 — 2026-12-01 (morning) — backend: Google sign-in, cloud projects
+
+**Request**: build the backend on Cloudflare; social login only (Google for
+now); keep working without signing in, but drop browser storage — signed out
+you only export / import one project at a time, no project list.
+
+Design: **docs/BACKEND.md** (written first). What was built:
+
+* **Worker** (`worker/`): router, hand-written Google OAuth (state + PKCE,
+  code exchange, userinfo), cookie sessions storing only a SHA-256 of the
+  token, projects CRUD scoped by user (404 for others'), Origin check on
+  writes, size limits, uploads validated by the same schema as file imports
+  (moved to `src/model/projectSchema.ts`, no three.js). Dev sign-in for local
+  work (needs `DEV_LOGIN=1` *and* localhost).
+* **D1**: `migrations/0001_init.sql` (users, sessions, projects keyed by
+  user + id). `wrangler.jsonc` (assets + Worker, `/api/*` to the Worker,
+  SPA fallback). `.dev.vars.example`; `.dev.vars`, `.wrangler/` git-ignored.
+* **Dev / build**: `@cloudflare/vite-plugin` runs the Worker inside `npm run
+  dev` and builds it with the app; scripts `db:migrate:local|remote`,
+  `deploy`, `cf-typegen`; `typecheck` covers the Worker.
+* **Tests**: `@cloudflare/vitest-plugin` (the renamed
+  `vitest-pool-workers`, which is deprecated) runs `worker/api.test.ts`
+  inside workerd with a migrated local D1 — 11 tests: signed-out state,
+  dev session + logout, hashed tokens, dev login refused off localhost,
+  full Google flow with mocked Google (PKCE verifier + secret sent), forged
+  state rejected, safe return paths, CRUD + thumbnail kept, cross-user
+  isolation, validation, cross-site writes refused. Plus 3 for moving old
+  browser projects. 104 pass.
+* **App**: `persistence/api.ts`; `autosave.ts` rewritten (signed in →
+  debounced PUT with thumbnail, resume most recent; signed out → example in
+  memory, leave / replace warnings when not exported); IndexedDB code
+  removed (`db.ts`); `legacy.ts` moves old browser projects into the account
+  (deletes the browser copy only if every upload worked). Home screen split
+  into signed-in (cloud list, account menu) and signed-out (sign-in card, the
+  one open project, new / example / open file). Header: save status per
+  mode, "Sign in to save".
+* **Sign-in keeps your work**: the signed-out project, if edited or opened
+  from a file, rides through the sign-in redirect in sessionStorage (this tab
+  only, removed on return) and is saved to the account — no "leave site?"
+  prompt for it.
+* **Bug found while testing**: startup ran twice under React StrictMode (dev),
+  so the second run created an extra example (and, before, subscribed
+  autosave twice). `initPersistence` now runs once.
+* **Browser** (dev sign-in, local D1): signed out home showed no list, the old
+  browser projects banner, disabled Google button (no credentials yet), Dev
+  sign-in; editing then signing in saved "Bench take 2" to the account and
+  opened it; an edit autosaved to the server within ~1 s; signed-in Projects
+  page listed the account's projects with thumbnails. Not run: the "Move to
+  my account" click (blocked by the session's safety check because it deletes
+  browser data; covered by unit tests), real Google sign-in (needs your OAuth
+  client), deploying.

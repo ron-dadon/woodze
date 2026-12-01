@@ -33,10 +33,12 @@ import { instanceLabel, requestContext } from './joinLogic';
 
 // ------------------------------------------------------------------ header
 
-function saveLabel(state: string) {
+function saveLabel(state: string, signedIn: boolean) {
+  // signed out nothing is stored: the exported file is the only copy (docs/BACKEND.md §6)
+  if (!signedIn) return state === 'saved' ? 'Not signed in · export to keep it' : 'Changes not exported';
   switch (state) {
     case 'saved':
-      return 'Saved in this browser';
+      return 'Saved to your account';
     case 'saving':
       return 'Saving…';
     case 'error':
@@ -50,6 +52,8 @@ export function Header() {
   const name = useStore((s) => s.project.name);
   const units = useStore((s) => s.project.units);
   const saveState = useStore((s) => s.saveState);
+  const signedIn = useStore((s) => !!s.auth.user);
+  const googleReady = useStore((s) => s.auth.google || s.auth.devLogin);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const join = useStore((s) => s.join);
@@ -81,9 +85,9 @@ export function Header() {
       </button>
       <div className="title-block">
         <div className="project-title">{name}</div>
-        <div className={`save-status ${saveState}`} data-testid="save-state">
+        <div className={`save-status ${signedIn ? saveState : `local ${saveState}`}`} data-testid="save-state">
           <span className="dot" />
-          <span>{saveLabel(saveState)}</span>
+          <span>{saveLabel(saveState, signedIn)}</span>
         </div>
       </div>
       <div className="grow" />
@@ -94,6 +98,11 @@ export function Header() {
             Clear
           </button>
         </div>
+      )}
+      {!signedIn && googleReady && (
+        <button className="btn hide-narrow" onClick={() => void goToProjects()} title="Sign in to save projects to your account" data-testid="header-signin">
+          Sign in to save
+        </button>
       )}
       <div className="header-tools">
         <button className="icon-btn" disabled={!canUndo} onClick={() => s().undo()} aria-label="Undo" title="Undo (Ctrl+Z)" data-testid="undo">

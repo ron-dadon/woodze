@@ -1,0 +1,25 @@
+// Woodze on Cloudflare: the static app (dist/) plus the API Worker (worker/),
+// one deploy. docs/BACKEND.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "woodze",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    // single-page app: unknown paths serve index.html; /api/* always reaches the Worker
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "woodze",
+      // local development and tests don't need a real id; for production run
+      // `npx wrangler d1 create woodze` and paste the id it prints here
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}

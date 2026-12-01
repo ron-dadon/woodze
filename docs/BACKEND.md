@@ -1,0 +1,112 @@
+# Woodze — Backend (accounts and cloud projects)
+
+Session 18. Request: add a backend with **social login only (Google for
+now)**; keep using the app **without signing in**, but **drop browser
+storage**. Signed out, you work on one project at a time and keep it by
+exporting / importing a file; there is no project list.
+
+## 1. Stack (and why)
+
+| Piece | Choice | Why |
+|---|---|---|
+| API | **Cloudflare Worker** (`worker/`) | free tier (100k requests/day), same deploy as the static app, no server to run |
+| Database | **D1** (SQLite) | free tier (5 GB); a project is one JSON document, so one row per project is enough |
+| Sign-in | **Google OAuth 2.0 / OpenID Connect, hand-written** (`worker/auth.ts`) | one provider, ~150 lines with Web Crypto; no auth library to configure, every step is visible and tested |
+| Sessions | random 256-bit token in an `HttpOnly` cookie; only its SHA-256 hash is stored | a leaked database can't be replayed as sessions |
+| Dev / test | `@cloudflare/vite-plugin` (one `npm run dev` runs app + Worker in `workerd` with a local D1), `@cloudflare/vitest-plugin` (Worker tests inside `workerd` with a fresh D1 per test) | everything runs offline, no Cloudflare account needed |
+
+## 2. Data (`migrations/0001_init.sql`)
+
+* `users(id, google_sub UNIQUE, email, name, picture, created_at)`
+* `sessions(token_hash PK, user_id, created_at, expires_at)` — 30 days.
+* `projects(user_id, id, name, updated_at, data, thumb, parts, components,
+  PRIMARY KEY(user_id, id))` — `data` is the project JSON (same shape as
+  inside a `.woodze.json` file). The key includes the user, so project ids
+  (generated in the browser) can never collide across accounts, and every
+  query is scoped by `user_id`.
+
+Limits: project JSON ≤ 1.5 MB, thumbnail ≤ 200 KB (D1 rows max out at 2 MB).
+
+## 3. API (`/api/*`, JSON)
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/auth/me` | `{ user }` or `{ user: null }` |
+| GET | `/api/auth/google?return=/path` | starts Google sign-in (redirect) |
+| GET | `/api/auth/google/callback` | Google returns here; sets the session cookie, redirects back |
+| POST | `/api/auth/logout` | ends the session |
+| POST | `/api/auth/dev-login` | **local development only** (see §5) |
+| GET | `/api/projects` | your project list (no project data) |
+| GET | `/api/projects/:id` | one project |
+| PUT | `/api/projects/:id` | create / replace (`{ project, thumb? }`; no `thumb` keeps the stored one) |
+| DELETE | `/api/projects/:id` | delete |
+
+* Uploaded projects are validated with the **same schema and integrity
+  checks as file imports** (`src/model/projectSchema.ts`, shared by app and
+  Worker).
+* Everything except `/api/auth/*` needs a session (401 otherwise). Other
+  users' projects answer 404, never 403 (no existence leak).
+* CSRF: the cookie is `SameSite=Lax`, and every non-GET request must carry
+  an `Origin` header equal to the site's own origin.
+
+## 4. Google sign-in flow
+
+1. `/api/auth/google` makes a random `state` and a PKCE `code_verifier`,
+   keeps both in short-lived (10 min) `HttpOnly` cookies scoped to
+   `/api/auth`, and redirects to Google (`openid email profile`,
+   `code_challenge` = SHA-256 of the verifier).
+2. Google redirects to `/api/auth/google/callback?code&state`. The Worker
+   checks `state` against the cookie, exchanges the code (with the client
+   secret and the verifier) at Google's token endpoint, then asks Google's
+   userinfo endpoint who it is (`sub`, email, name, picture). Unverified
+   emails are refused.
+3. The user is created or updated by Google `sub`; a session row is created;
+   the `woodze_session` cookie (`HttpOnly`, `Secure` except on localhost,
+   `SameSite=Lax`, 30 days) is set; redirect to the `return` path (same-site
+   paths only).
+
+Secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` — `.dev.vars` locally
+(git-ignored; template `.dev.vars.example`), `wrangler secret put` in
+production.
+
+## 5. Local development
+
+* `npm run dev` — Vite + the Worker together on one origin; D1 lives in
+  `.wrangler/state/`. Apply migrations once (and after adding one):
+  `npm run db:migrate:local`.
+* **Dev sign-in**: with `DEV_LOGIN=1` in `.dev.vars`, the sign-in screen also
+  offers "Dev sign-in" (`POST /api/auth/dev-login`), which signs in a fake
+  local user without Google. It only works when `DEV_LOGIN` is set **and** the
+  request is to `localhost` / `127.0.0.1`; production never sets it.
+* Real Google sign-in locally: create a *separate development* OAuth client
+  in Google Cloud Console with redirect URI
+  `http://localhost:5173/api/auth/google/callback` and put its id / secret in
+  `.dev.vars`.
+
+## 6. The app
+
+* **Signed out**: one project in memory (starts as the example). The header
+  says it isn't saved; leaving or opening another file warns if there are
+  changes since the last export / import. The home screen offers Sign in with
+  Google, New project, Open a file, the example.
+* **Signed in**: the Projects page lists your projects from the API; edits
+  autosave (debounced PUT, with the thumbnail); opening the app resumes your
+  most recently edited project.
+* **Browser storage dropped**: no project is written to IndexedDB any more.
+  Projects saved there by earlier versions are not lost: after you sign in,
+  the Projects page offers to move them into your account (then clears the
+  old browser database). Signed out, it tells you they are there and that
+  signing in moves them.
+
+## 7. Deploying (later)
+
+```bash
+npx wrangler d1 create woodze          # put the id into wrangler.jsonc
+npm run db:migrate:remote
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npm run deploy
+```
+
+The production Google OAuth client needs the redirect URI
+`https://<your domain>/api/auth/google/callback`.

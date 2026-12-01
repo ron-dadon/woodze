@@ -3,6 +3,7 @@
  * history, selection, edit context, drag state and UI flags. See docs/DESIGN.md §7.
  */
 import { create } from 'zustand';
+import type { AuthInfo } from '../persistence/api';
 import type { Box3, JointParams, JointType, PartRef, Project, Vec3 } from '../model/types';
 import type { SnapGuide } from '../model/snapping';
 import type { MateKind, MateRef, MateType } from '../model/mate';
@@ -83,6 +84,8 @@ interface State {
   mateHover: MatePick | null;
   /** joint (id, at the edit-context level) hovered in the joints list: highlighted in the view */
   hoverJoint: string | null;
+  /** who is signed in (docs/BACKEND.md §6); user null = signed out, one project in memory */
+  auth: AuthInfo;
   saveState: SaveState;
   screen: Screen;
   leftPanel: LeftPanel;
@@ -126,6 +129,7 @@ export const useStore = create<State>((set, get) => ({
   mate: null,
   mateHover: null,
   hoverJoint: null,
+  auth: { user: null, devLogin: false, google: false },
   saveState: 'saved',
   screen: 'editor',
   leftPanel: null,
