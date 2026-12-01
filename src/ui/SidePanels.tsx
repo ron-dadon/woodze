@@ -85,7 +85,6 @@ function Scene() {
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
-  const multi = useStore((s) => s.multiSelect);
   const asmId = useContextAssemblyId();
   const asm = getAssembly(project, asmId);
   return (
@@ -101,7 +100,7 @@ function Scene() {
               <button
                 className="row-main"
                 aria-pressed={sel}
-                onClick={(e) => select([c.id], multi || e.shiftKey || e.metaKey || e.ctrlKey ? 'toggle' : 'replace')}
+                onClick={(e) => select([c.id], e.shiftKey || e.metaKey || e.ctrlKey ? 'toggle' : 'replace')}
               >
                 <Icon name={isComp ? 'component' : 'addPart'} size={18} />
                 <span className="grow ellipsis">{c.name ?? def?.name}</span>

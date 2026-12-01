@@ -71,11 +71,8 @@ interface State {
   future: Project[];
   selection: string[];
   contextPath: string[];
-  multiSelect: boolean;
   snapping: boolean;
   xray: boolean;
-  /** drags move parts up / down instead of sliding on the floor */
-  lift: boolean;
   drag: DragState | null;
   join: JoinRequest | null;
   /** Mate tool open (align / snap a face or point onto another) */
@@ -121,10 +118,8 @@ export const useStore = create<State>((set, get) => ({
   future: [],
   selection: [],
   contextPath: [],
-  multiSelect: false,
   snapping: true,
   xray: false,
-  lift: false,
   drag: null,
   join: null,
   mate: null,

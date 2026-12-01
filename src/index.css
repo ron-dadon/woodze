@@ -1704,6 +1704,11 @@ select {
   padding: 16px;
   flex: none;
 }
+.projects-page.drag-over {
+  outline: 2px dashed var(--assist);
+  outline-offset: -8px;
+  background: var(--assist-tint);
+}
 .drop-zone.over {
   border-color: var(--assist);
   background: var(--assist-tint);
@@ -2055,7 +2060,7 @@ select {
 .google-btn {
   gap: 10px;
   background: #fff;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   color: var(--ink);
   font-weight: 600;
 }
@@ -2091,8 +2096,8 @@ select {
   gap: 8px;
   height: 48px;
   padding: 0 14px 0 6px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
+  border-radius: var(--r);
+  border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -2101,9 +2106,9 @@ select {
 }
 .account-chip img,
 .account-chip .avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
   object-fit: cover;
 }
 .account-chip .avatar {

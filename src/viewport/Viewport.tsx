@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore, type ViewDir } from '../store/useStore';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
-import { clearMateHover, getInteractionEnv, onPartPointerDown, partAt, onPartPointerMove, setInteractionEnv } from './interaction';
+import { clearMateHover, getInteractionEnv, LONG_PRESS_MS, onPartPointerDown, partAt, onPartPointerMove, setInteractionEnv } from './interaction';
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
@@ -469,37 +469,63 @@ function Scene() {
   );
 }
 
+/** a marquee just ended: the click that follows must not clear the selection */
+let marqueeEndedAt = 0;
+
 /**
- * Box selection (§5c): Shift + drag on empty space, or any drag on empty space
- * in Select + mode. Starts in the capture phase so neither the orbit controls
- * nor the part handlers see the gesture.
+ * Box selection (§5c): Shift + drag on empty space, or (touch-friendly) hold
+ * still on empty space for a moment, then drag. Shift starts in the capture
+ * phase so neither the orbit controls nor the part handlers see the gesture;
+ * a long press takes over from the orbit controls once it fires.
  */
 function useMarquee() {
   const [rect, setRect] = useState<{ ax: number; ay: number; bx: number; by: number } | null>(null);
   const onPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = useStore.getState();
     if (e.button !== 0 || !e.isPrimary || st.join || st.mate || st.screen !== 'editor') return;
-    if (!(st.multiSelect || e.shiftKey)) return;
     if (partAt(e.clientX, e.clientY)) return; // dragging a part, as usual
     const env = getInteractionEnv();
     if (!env) return;
-    e.stopPropagation();
     const box = env.dom.getBoundingClientRect();
     const ax = e.clientX - box.left;
     const ay = e.clientY - box.top;
     const pointerId = e.pointerId;
     let cur = { ax, ay, bx: ax, by: ay };
+    let active = e.shiftKey;
+    if (active) e.stopPropagation();
+    const timer = active
+      ? undefined
+      : setTimeout(() => {
+          // held still: stop orbiting, box-select instead
+          active = true;
+          if (env.controls) env.controls.enabled = false;
+          navigator.vibrate?.(15);
+          setRect({ ...cur });
+        }, LONG_PRESS_MS);
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return;
       cur = { ax, ay, bx: ev.clientX - box.left, by: ev.clientY - box.top };
+      if (!active) {
+        if (Math.hypot(cur.bx - ax, cur.by - ay) >= 6) finish(); // an orbit: not ours
+        return;
+      }
       if (Math.hypot(cur.bx - ax, cur.by - ay) >= 6) setRect(cur);
     };
-    const end = (ev: PointerEvent, cancel: boolean) => {
-      if (ev.pointerId !== pointerId) return;
+    const finish = () => {
+      clearTimeout(timer);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancelled);
+      window.removeEventListener('pointerdown', second, true);
+      if (env.controls) env.controls.enabled = true;
       setRect(null);
+    };
+    const end = (ev: PointerEvent, cancel: boolean) => {
+      if (ev.pointerId !== pointerId) return;
+      const was = active;
+      finish();
+      if (!was) return;
+      marqueeEndedAt = performance.now();
       if (cancel || Math.hypot(cur.bx - ax, cur.by - ay) < 6) return;
       const s = useStore.getState();
       const leaves = buildSceneData(s.project, s.contextPath, null).leaves;
@@ -509,9 +535,12 @@ function useMarquee() {
     };
     const up = (ev: PointerEvent) => end(ev, false);
     const cancelled = (ev: PointerEvent) => end(ev, true);
+    // a second finger: pinch / pan, not a box
+    const second = (ev: PointerEvent) => ev.pointerId !== pointerId && finish();
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancelled);
+    window.addEventListener('pointerdown', second, true);
   };
   return { rect, onPointerDownCapture };
 }
@@ -549,7 +578,8 @@ export function Viewport() {
           const s = pointerStart.current;
           if (s && Math.hypot(e.clientX - s[0], e.clientY - s[1]) > 6) return; // was an orbit
           const st = useStore.getState();
-          if (!st.multiSelect && !st.join && !st.makeComponent) st.select([]);
+          if (performance.now() - marqueeEndedAt < 300) return; // the end of a box select
+          if (!st.join && !st.makeComponent) st.select([]);
         }}
       >
         <Scene />

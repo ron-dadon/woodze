@@ -176,7 +176,7 @@ function SignedOutHome() {
   const [dragOver, setDragOver] = useState(false);
   return (
     <div
-      className="projects-page"
+      className={`projects-page ${dragOver ? 'drag-over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
@@ -193,12 +193,12 @@ function SignedOutHome() {
       <header className="pp-header">
         <div className="row">
           <Logo />
-          <div className="col">
-            <span className="brand">Woodze</span>
-            <span className="soft small">Design it in wood before you cut it</span>
-          </div>
+          <span className="brand">Woodze</span>
         </div>
         <span className="grow" />
+        <FilePickButton className="btn" onFile={(f) => void importProjectFile(f)} testId="import-input">
+          <Icon name="import" /> <span className="hide-phone">Open file</span>
+        </FilePickButton>
         <SignInButtons />
       </header>
 
@@ -245,25 +245,8 @@ function SignedOutHome() {
               <small className="soft">Replaces the one open in this tab</small>
             </span>
           </button>
-          <button className="project-card new" onClick={() => void newProject(true)}>
-            <span className="pc-thumb">
-              <Icon name="component" size={40} stroke={1.3} />
-            </span>
-            <span className="pc-foot col">
-              <span className="strong">Example: two stools</span>
-              <small className="soft">Legs, aprons, mortise & tenon, a reusable component</small>
-            </span>
-          </button>
         </div>
       </section>
-
-      <FilePickButton className={`drop-zone ${dragOver ? 'over' : ''}`} onFile={(f) => void importProjectFile(f)} testId="import-input">
-        <Icon name="drop" size={28} stroke={1.6} />
-        <span className="col">
-          <span className="strong ink">Drop a .woodze.json file here, or tap to choose one</span>
-          <span className="small">Opens it in this tab, replacing the current project.</span>
-        </span>
-      </FilePickButton>
     </div>
   );
 }
@@ -293,7 +276,7 @@ function CloudProjects() {
 
   return (
     <div
-      className="projects-page"
+      className={`projects-page ${dragOver ? 'drag-over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
@@ -309,16 +292,13 @@ function CloudProjects() {
       <header className="pp-header">
         <div className="row">
           <Logo />
-          <div className="col">
-            <span className="brand">Woodze</span>
-            <span className="soft small">Design it in wood before you cut it</span>
-          </div>
+          <span className="brand">Woodze</span>
         </div>
         <span className="grow" />
-        <FilePickButton className="btn big" onFile={(f) => void importProjectFile(f)} testId="import-input">
+        <FilePickButton className="btn" onFile={(f) => void importProjectFile(f)} testId="import-input">
           <Icon name="import" /> <span className="hide-phone">Import file</span>
         </FilePickButton>
-        <button className="btn big primary" onClick={() => void newProject().then(refresh)} data-testid="new-project">
+        <button className="btn primary" onClick={() => void newProject().then(refresh)} data-testid="new-project">
           <Icon name="plus" stroke={2} /> New project
         </button>
         <AccountMenu />
@@ -344,25 +324,8 @@ function CloudProjects() {
           {sorted.map((r) => (
             <ProjectCard key={r.id} row={r} current={r.id === current} onChange={refresh} />
           ))}
-          <button className="project-card new" onClick={() => void newProject(true).then(refresh)}>
-            <span className="pc-thumb">
-              <Icon name="component" size={40} stroke={1.3} />
-            </span>
-            <span className="pc-foot col">
-              <span className="strong">Example: two stools</span>
-              <small className="soft">Legs, aprons, mortise & tenon, a reusable component</small>
-            </span>
-          </button>
         </div>
       </section>
-
-      <FilePickButton className={`drop-zone ${dragOver ? 'over' : ''}`} onFile={(f) => void importProjectFile(f)}>
-        <Icon name="drop" size={28} stroke={1.6} />
-        <span className="col">
-          <span className="strong ink">Drop a .woodze.json file here, or tap to choose one</span>
-          <span className="small">Adds it to your projects. Its components come with it.</span>
-        </span>
-      </FilePickButton>
     </div>
   );
 }

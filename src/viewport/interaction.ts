@@ -39,6 +39,8 @@ export function partAt(clientX: number, clientY: number): boolean {
 const DRAG_START_PX = 6;
 const SNAP_PX = 14;
 const DOUBLE_TAP_MS = 350;
+/** hold this long without moving: add / remove the part from the selection */
+export const LONG_PRESS_MS = 450;
 
 let lastTap = { id: '', time: 0 };
 let activeCleanup: (() => void) | null = null;
@@ -66,7 +68,8 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   activeCleanup?.();
   const { camera, dom, controls } = env;
   // while making a component, taps add / remove parts (design: Make component)
-  const additive = store.multiSelect || !!store.makeComponent || e.shiftKey || e.ctrlKey || e.metaKey;
+  const additive = !!store.makeComponent || e.shiftKey || e.ctrlKey || e.metaKey;
+  const before = store.selection;
   const wasSelected = store.selection.includes(target);
   if (!wasSelected) store.select([target], additive ? 'add' : 'replace');
   const selection = useStore.getState().selection;
@@ -81,12 +84,12 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   // Drag plane through the grab point. By default parts slide flat on the
   // floor plane (the context's X/Z) whatever face was grabbed: a 2x2 shows
   // mostly side faces, and lifting a part by grabbing its side was surprising.
-  // Lift mode (toolbar toggle, or Alt / Option held) moves straight up / down
-  // instead, on a vertical plane facing the camera.
+  // Alt / Option held moves straight up / down instead, on a vertical plane
+  // facing the camera (exact heights: mates or the Position fields).
   const grab = e.point.clone();
   const ctxRot = new Matrix3().setFromMatrix4(ctx.matrix);
   const ctxUp = new Vector3(0, 1, 0).applyMatrix3(ctxRot).normalize();
-  const lifting = store.lift || e.altKey;
+  const lifting = e.altKey;
   let n: Vector3;
   if (lifting) {
     const view = grab.clone().sub(camera.position);
@@ -152,8 +155,21 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     update(ev);
   };
 
+  // Long press (touch-friendly multi-select): holding still on a part adds it
+  // to the selection as it was before this press, or removes it if it was in it.
+  let longPressed = false;
+  const longTimer = setTimeout(() => {
+    if (dragging) return;
+    longPressed = true;
+    const cur = useStore.getState();
+    cur.select(before.includes(target) ? before.filter((x) => x !== target) : [...before, target]);
+    navigator.vibrate?.(15);
+  }, LONG_PRESS_MS);
+
   const update = (ev: PointerEvent) => {
+    if (longPressed) return;
     if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_START_PX) return;
+    clearTimeout(longTimer);
     dragging = true;
     const r = dom.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -246,7 +262,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
       }
       return;
     }
-    if (!commit) return;
+    if (!commit || longPressed) return;
     // a tap
     if (wasSelected) {
       if (additive) st.select([target], 'toggle');
@@ -276,6 +292,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     if (ev.pointerId !== pointerId) finish(false);
   };
   const cleanup = () => {
+    clearTimeout(longTimer);
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', cancel);

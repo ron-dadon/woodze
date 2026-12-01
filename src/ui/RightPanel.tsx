@@ -389,8 +389,8 @@ const GESTURES: [string, string, string][] = [
   ['Move part', 'Drag part', 'Drag part'],
   ['Orbit', 'Drag empty space', 'Drag empty space'],
   ['Pan / zoom', 'Two fingers', 'Right-drag, wheel'],
-  ['Add to selection', 'Select + tool', 'Shift-click'],
-  ['Box select', 'Select +, drag empty space', 'Shift-drag empty space'],
+  ['Add to selection', 'Long-press a part', 'Shift-click (or long-press)'],
+  ['Box select', 'Long-press empty space, then drag', 'Shift-drag empty space'],
   ['Edit component', 'Double-tap', 'Double-click'],
 ];
 

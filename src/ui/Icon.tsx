@@ -6,7 +6,6 @@ const PATHS: Record<string, string> = {
   export: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   import: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   select: 'M5 3l14 8-6 2-3 6z',
-  selectPlus: 'M5 3l10 6-5 1.5L8 16zM17 14v6M14 17h6',
   rotate: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4',
   addPart: 'M3 10h13v10H3zM19 3v6M16 6h6',
   join: 'M3 7h8v10H3zM13 7h8v10h-8zM8 12h8',
@@ -15,9 +14,8 @@ const PATHS: Record<string, string> = {
   scene: 'M4 6h16M4 12h10M4 18h13',
   cutlist: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
-  magnet: 'M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4',
+  magnet: 'M5 3h4v8a3 3 0 0 0 6 0V3h4v8a7 7 0 0 1-14 0zM5 7h4M15 7h4',
   mate: 'M3 6h7v12H3zM14 6h7v12h-7zM12 3v18',
-  lift: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
@@ -38,6 +36,9 @@ const PATHS: Record<string, string> = {
   drop: 'M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
 };
 
+/** icons drawn upright on the grid, shown tilted (a magnet reads as one when slanted) */
+const TILT: Record<string, string> = { magnet: 'rotate(-45 12 12)' };
+
 export function Icon({ name, size = 20, stroke = 1.8 }: { name: string; size?: number; stroke?: number }) {
   if (name === 'more' || name === 'grip') {
     const dots = name === 'more' ? [[5, 12], [12, 12], [19, 12]] : [[9, 6], [15, 6], [9, 12], [15, 12], [9, 18], [15, 18]];
@@ -51,7 +52,7 @@ export function Icon({ name, size = 20, stroke = 1.8 }: { name: string; size?: n
   }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={PATHS[name] ?? ''} />
+      <path d={PATHS[name] ?? ''} transform={TILT[name]} />
     </svg>
   );
 }

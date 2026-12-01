@@ -158,7 +158,6 @@ function RailButton({
 }
 
 export function ToolRail() {
-  const multi = useStore((s) => s.multiSelect);
   const sel = useStore((s) => s.selection.length);
   const leftPanel = useStore((s) => s.leftPanel);
   const rightTab = useStore((s) => s.rightTab);
@@ -168,14 +167,13 @@ export function ToolRail() {
   const locked = !!join || !!mate;
   return (
     <nav className="rail" aria-label="Tools">
-      <RailButton icon="select" label="Select" on={!multi} disabled={locked} onClick={() => s().set({ multiSelect: false })} testId="tool-select" />
-      <RailButton icon="selectPlus" label="Select +" on={multi} disabled={locked} onClick={() => s().set({ multiSelect: true })} testId="multi" />
+      <RailButton icon="select" label="Select" on disabled={locked} onClick={() => undefined} testId="tool-select" />
       <RailButton icon="rotate" label="Rotate" disabled={locked || !sel} onClick={() => rotateSelection(1, 1)} testId="tool-rotate" />
       <div className="rail-sep" />
       <RailButton icon="addPart" label="Add part" disabled={locked} onClick={() => s().set({ newPartOpen: true })} testId="tool-add" />
+      <RailButton icon="mate" label="Mate" on={!!mate} disabled={!!join} onClick={() => (mate ? closeMate() : startMate())} testId="tool-mate" />
       <RailButton icon="join" label="Join" disabled={locked || !sel} onClick={joinFromSelection} testId="tool-join" />
       <RailButton icon="component" label="Component" disabled={locked || !sel} onClick={makeComponentFromSelection} testId="tool-component" />
-      <RailButton icon="mate" label="Mate" on={!!mate} disabled={!!join} onClick={() => (mate ? closeMate() : startMate())} testId="tool-mate" />
       <div className="rail-grow" />
       <RailButton
         icon="scene"
@@ -279,7 +277,6 @@ function ViewGroup() {
   const view = useStore((s) => s.view);
   const snapping = useStore((s) => s.snapping);
   const xray = useStore((s) => s.xray);
-  const lift = useStore((s) => s.lift);
   const s = useStore.getState;
   const views: [ViewDir, string][] = [
     ['3d', '3D'],
@@ -304,18 +301,8 @@ function ViewGroup() {
       <button aria-label="Fit all parts in view" title="Fit all" onClick={() => s().set({ frameRequest: s().frameRequest + 1 })}>
         <Icon name="fit" />
       </button>
-      <button aria-label="Snapping" title="Snapping" aria-pressed={snapping} className={snapping ? 'on-soft' : ''} onClick={() => s().set({ snapping: !snapping })} data-testid="snap">
+      <button aria-label="Snapping" title={snapping ? 'Snapping on: parts snap to faces, edges and a 5 mm grid' : 'Snapping off'} aria-pressed={snapping} className={snapping ? 'on-soft' : ''} onClick={() => s().set({ snapping: !snapping })} data-testid="snap">
         <Icon name="magnet" />
-      </button>
-      <button
-        aria-label="Lift: drag parts up and down"
-        title="Lift: drags move parts up / down instead of along the floor (or hold Alt / Option while dragging)"
-        aria-pressed={lift}
-        className={lift ? 'on' : ''}
-        onClick={() => s().set({ lift: !lift })}
-        data-testid="lift"
-      >
-        <Icon name="lift" />
       </button>
       <button aria-label="X-ray" title="X-ray: see fasteners and hidden cuts" aria-pressed={xray} className={xray ? 'on-soft' : ''} onClick={() => s().set({ xray: !xray })} data-testid="xray">
         <Icon name="eye" />
@@ -632,8 +619,8 @@ export function ViewportOverlays() {
       </div>
       {!join && !make && !mate && !hasSelection && (
         <div className="ov-hint hide-narrow">
-          <span>Drag a part to move it (hold Shift to keep it on one axis) · drag empty space to orbit · two fingers to pan and zoom · Shift + drag empty space (or drag in Select +) to box-select</span>
-          <span>Parts slide on the floor · drag one over another to set it on top · Lift (or Alt) moves up / down · double-tap a component to edit it</span>
+          <span>Drag a part to move it (hold Shift to keep it on one axis) · drag empty space to orbit · two fingers to pan and zoom · long-press a part to add it to the selection · Shift + drag empty space (or long-press it, then drag) to box-select</span>
+          <span>Parts slide on the floor · drag one over another to set it on top · Alt + drag moves up / down · double-tap a component to edit it</span>
         </div>
       )}
       <div className="ov-bottom">{join ? <ContactStrip /> : !make && !mate && <SelectionToolbar />}</div>
