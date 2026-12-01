@@ -2122,9 +2122,6 @@ select {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.info-banner.legacy {
-  align-items: center;
-}
 .save-status.local .dot {
   background: #b7791f;
 }

@@ -92,11 +92,10 @@ production.
 * **Signed in**: the Projects page lists your projects from the API; edits
   autosave (debounced PUT, with the thumbnail); opening the app resumes your
   most recently edited project.
-* **Browser storage dropped**: no project is written to IndexedDB any more.
-  Projects saved there by earlier versions are not lost: after you sign in,
-  the Projects page offers to move them into your account (then clears the
-  old browser database). Signed out, it tells you they are there and that
-  signing in moves them.
+* **Browser storage dropped**: nothing is written to IndexedDB any more.
+  Projects saved there by earlier versions are not migrated (the user chose
+  not to keep them, Session 18 follow-up); the IndexedDB code and Dexie are
+  gone.
 
 ## 7. Deploying (later)
 

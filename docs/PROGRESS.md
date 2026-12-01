@@ -582,3 +582,9 @@ Design: **docs/BACKEND.md** (written first). What was built:
 The user created a development OAuth client (Testing mode, redirect URIs for
 localhost:5173 and :5178), put its keys in `.dev.vars` (never shared in chat,
 git-ignored) and signed in with Google locally: works end to end.
+
+### Follow-up — 2026-12-01 — old browser projects dropped
+
+The user doesn't need projects from the IndexedDB era. Removed
+`persistence/legacy.ts` (+ tests), the "Move to my account" banner, and the
+`dexie` / `fake-indexeddb` packages. Old `.woodler.json` *files* still import.

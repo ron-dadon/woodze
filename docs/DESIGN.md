@@ -328,8 +328,8 @@ pointer-up.
 
 > **Since Session 18 projects are stored in the user's account** (Cloudflare
 > Worker + D1, Google sign-in) — see [BACKEND.md](BACKEND.md). Signed out,
-> nothing is stored. The IndexedDB database below is only read once more, to
-> move old projects into an account.
+> nothing is stored. The IndexedDB storage below is history: removed, and
+> old browser projects are not migrated.
 
 * **IndexedDB (Dexie)** database `woodler` (kept after the rename to Woodze —
   renaming the database would orphan projects already saved), tables:

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { listCloudProjects, type ProjectSummary } from '../persistence/api';
 import { beginSignIn, signOutAndReload } from '../persistence/autosave';
-import { legacyProjects, moveLegacyProjects } from '../persistence/legacy';
 import { Icon, Logo } from './Icon';
 import { FilePickButton, Segmented, TextInput } from './controls';
 import { duplicateProjectById, exportProject, exportProjectById, importProjectFile, newProject, openProject, removeProject, renameProjectById } from './actions';
@@ -165,40 +164,6 @@ function AccountMenu() {
   );
 }
 
-/** Projects stored in this browser by versions before accounts (docs/BACKEND.md §6). */
-function LegacyBanner() {
-  const signedIn = useStore((s) => !!s.auth.user);
-  const [count, setCount] = useState(0);
-  const [moving, setMoving] = useState<string | null>(null);
-  useEffect(() => void legacyProjects().then((r) => setCount(r.length)), []);
-  if (!count) return null;
-  const move = async (onDone: () => void) => {
-    setMoving(`Moving 0 of ${count}…`);
-    const failed = await moveLegacyProjects((d, t) => setMoving(`Moving ${d} of ${t}…`));
-    setMoving(null);
-    if (failed.length) useStore.getState().toast(`Couldn’t move ${failed.join(', ')} — they’re still in this browser. Try again.`, 'error');
-    else useStore.getState().toast(`Moved ${count} project${count > 1 ? 's' : ''} into your account.`);
-    setCount((await legacyProjects()).length);
-    onDone();
-  };
-  return (
-    <div className="info-banner legacy" data-testid="legacy-banner">
-      <Icon name="device" size={22} />
-      <span className="grow">
-        <b>
-          {count} project{count > 1 ? 's are' : ' is'} still stored in this browser
-        </b>{' '}
-        from before accounts. {signedIn ? 'Move them into your account to keep them.' : 'Sign in to move them into your account.'}
-      </span>
-      {signedIn ? (
-        <button className="btn primary" disabled={!!moving} onClick={() => void move(() => window.dispatchEvent(new Event('woodze:projects-changed')))} data-testid="move-legacy">
-          {moving ?? 'Move to my account'}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export function ProjectsPage() {
   const signedIn = useStore((s) => !!s.auth.user);
   return signedIn ? <CloudProjects /> : <SignedOutHome />;
@@ -237,7 +202,6 @@ function SignedOutHome() {
         <SignInButtons />
       </header>
 
-      <LegacyBanner />
 
       <section className="signin-card">
         <div className="col grow">
@@ -319,9 +283,6 @@ function CloudProjects() {
       });
   useEffect(() => {
     refresh();
-    const on = () => refresh();
-    window.addEventListener('woodze:projects-changed', on);
-    return () => window.removeEventListener('woodze:projects-changed', on);
   }, []);
   const list = rows ?? [];
   const sorted = sort === 'name' ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list;
@@ -363,7 +324,6 @@ function CloudProjects() {
         <AccountMenu />
       </header>
 
-      <LegacyBanner />
 
       <section className="pp-section">
         <div className="row baseline">
