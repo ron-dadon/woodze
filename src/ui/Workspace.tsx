@@ -2,11 +2,12 @@
  * Editor chrome (design: "1 · Workspace"): header, tool rail and the overlays
  * that float over the 3D viewport.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useContextAssemblyId, getContextAssemblyId, type ViewDir } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { JOINT_SPECS, planeAxes } from '../model/joints';
 import { prettyLength } from '../model/units';
+import type { Units } from '../model/types';
 import { setUnits } from '../model/project';
 import type { SnapGuide } from '../model/snapping';
 import { closeMate, startMate } from './mateLogic';
@@ -484,13 +485,69 @@ function ContactStrip() {
             </div>
             <div className="cs-side mono">{prettyLength(data.wid, u)}</div>
           </div>
-          <div className="cs-ends mono">
-            <span>0</span>
-            <span>{prettyLength(data.len, u)}</span>
-          </div>
+          <DimLine len={data.len} marks={data.pts.map((p) => p.mm)} units={u} />
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Ordinate dimension line under the contact face: ticks at 0, at every
+ * fastener position and at the end, each labelled with its distance from the
+ * start of the face (the same numbers "Manual positions" takes). Labels that
+ * would overlap drop to a second / third row.
+ */
+function DimLine({ len, marks, units }: { len: number; marks: number[]; units: Units }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(600);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 600));
+    ro.observe(el);
+    setWidth(el.clientWidth || 600);
+    return () => ro.disconnect();
+  }, []);
+  const CHAR_PX = 6.8; // 11px mono
+  const GAP_PX = 8;
+  const textW = (t: string) => t.length * CHAR_PX;
+  const xs = [...new Set(marks.map((m) => Math.round(m * 10) / 10))].filter((m) => m > 0.05 && m < len - 0.05).sort((a, b) => a - b);
+  // greedy rows: a label goes on the first row where it clears the previous label (in px)
+  const rowEnds: number[] = [textW('0')]; // right edge of the last label per row ("0" sits at the left of row 0)
+  const placed = xs.map((mm) => {
+    const text = prettyLength(mm, units);
+    const x = (mm / len) * width;
+    const left = x - textW(text) / 2;
+    let row = rowEnds.findIndex((r) => left >= r + GAP_PX);
+    if (row === -1) row = rowEnds.length;
+    rowEnds[row] = x + textW(text) / 2;
+    return { mm, text, pct: (mm / len) * 100, row };
+  });
+  const endText = prettyLength(len, units);
+  let endRow = rowEnds.findIndex((r) => width - textW(endText) >= r + GAP_PX);
+  if (endRow === -1) endRow = rowEnds.length;
+  const rows = Math.max(rowEnds.length, endRow + 1);
+  return (
+    <div ref={ref} className="cs-dim mono" style={{ height: 20 + rows * 15 }} data-testid="contact-dims" aria-label="Fastener positions from the start of the face">
+      <span className="cs-dim-line" />
+      <span className="cs-dim-tick end" style={{ left: '0%' }} />
+      <span className="cs-dim-tick end" style={{ left: '100%' }} />
+      <span className="cs-dim-label" style={{ left: '0%', top: 18, transform: 'none' }}>
+        0
+      </span>
+      <span className="cs-dim-label" style={{ left: '100%', top: 18 + endRow * 15, transform: 'translateX(-100%)' }}>
+        {endText}
+      </span>
+      {placed.map((p) => (
+        <span key={p.mm}>
+          <span className="cs-dim-tick" style={{ left: `${p.pct}%`, height: 12 + p.row * 15 }} />
+          <span className="cs-dim-label strong" style={{ left: `${p.pct}%`, top: 18 + p.row * 15 }}>
+            {p.text}
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }
 

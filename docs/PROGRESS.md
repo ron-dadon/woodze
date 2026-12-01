@@ -474,3 +474,25 @@ through joinery cuts, e.g. a screw through a mortise.
   hardware or joinery"; Mortise row "Its cut is crossed by 1 fastener of
   Screws (Block ↔ Leg)", Screws row "1 fastener hits the cut of Mortise &
   tenon (Leg ↔ Rail)".
+
+## Session 15 — 2026-12-01 (morning) — edge inset honoured, dimension line
+
+**Report**: a 100 mm edge inset on a 270 mm, 3-screw joint was placed at
+45 mm; 10 mm worked. Also wanted: a dimension line with ticks at each fastener
+in the contact strip.
+
+* **Cause**: `spread` capped the inset at span / 2n (270 / 6 = 45) — the fix
+  from the earlier "fasteners 2 mm apart" report was too blunt. Now the inset
+  is kept when both ends fit and fasteners stay ≥ 3 diameters apart
+  (`insetFits`); otherwise even split plus a note in the Join panel
+  (`insetNote`).
+* **Dimension line** (`DimLine` in `Workspace.tsx`): ordinate ticks/labels
+  from the start of the face; overlapping labels are staggered by measured
+  pixel width (first try used a fixed % and overlapped on a narrow strip).
+* Clash messages: joints inside components are named ("Screws (2x2 ↔ 2x2) in
+  Frame") instead of the repeated "a joint inside a component".
+* **Tests**: 2 new (100 mm inset kept → 100 / 135 / 170; too-tight insets fall
+  back). 90 pass.
+* **Browser**: 270 × 30 contact, 3 screws, 100 mm inset → "100 mm from edge ·
+  35 mm apart", ticks 100 / 135 / 170 (135 on a second row); 130 mm inset →
+  45 / 135 / 225 with the note explaining why.

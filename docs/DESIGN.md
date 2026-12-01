@@ -263,6 +263,21 @@ Joints are re-evaluated every render from the **current** part positions, so if
 a part is moved away, the joint is flagged **broken** (red in the joint list)
 instead of drawing wrong geometry.
 
+### Fastener layout and the edge inset
+
+`spread` / `insetFits` (`model/joints.ts`): fasteners sit `inset` from each
+end of the contact and are evenly spaced between. The typed inset is kept
+whenever it fits — both ends fit (2·inset ≤ span) **and** neighbours stay at
+least 3 diameters apart (`MIN_GAP_DIAMETERS`, the usual anti-split spacing).
+Otherwise they split the span evenly (inset = span / 2n) and the Join panel
+says why (`insetNote`). (Before Session 15 the inset was always capped at
+span / 2n, so a 100 mm inset on a 270 mm face silently became 45 mm.)
+
+The contact strip under the view draws the face at true proportions with an
+ordinate dimension line: ticks at 0, each fastener and the end, labelled with
+the distance from the start (the numbers "Manual positions" takes); labels
+that would overlap (measured in px) drop to further rows.
+
 ### Hardware clashes
 
 `findFastenerClashes` (`viewport/sceneData.ts`, run by `buildSceneData` on

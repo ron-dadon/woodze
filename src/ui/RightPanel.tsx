@@ -7,7 +7,7 @@ import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
 import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
-import { evaluateJoint, fastenerBite, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
+import { evaluateJoint, fastenerBite, insetNote, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
 import type { AssemblyDef, Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
@@ -587,9 +587,15 @@ function LengthList({ field, value, units, onChange }: { field: ParamField; valu
 
 /** Name of a joint for messages: "Screws (2×4 ↔ 2×4)". */
 function jointLabel(project: Project, asmId: string, jointId: string): string {
-  const j = getAssembly(project, asmId).joints.find((x) => x.id === jointId);
-  if (!j) return 'a joint inside a component';
-  return `${JOINT_SPECS[j.type]?.label ?? j.type} (${pathName(project, asmId, j.a.path).split(' › ').pop()} ↔ ${pathName(project, asmId, j.b.path).split(' › ').pop()})`;
+  // at this level, or inside a component ("… in Shelf")
+  const owner = [asmId, ...Object.keys(project.definitions)].find(
+    (id) => project.definitions[id]?.kind === 'assembly' && (project.definitions[id] as AssemblyDef).joints.some((x) => x.id === jointId),
+  );
+  if (!owner) return 'another joint';
+  const j = (project.definitions[owner] as AssemblyDef).joints.find((x) => x.id === jointId)!;
+  const name = (path: string[]) => pathName(project, owner, path).split(' › ').pop();
+  const where = owner === asmId ? '' : ` in ${project.definitions[owner].name}`;
+  return `${JOINT_SPECS[j.type]?.label ?? j.type} (${name(j.a.path)} ↔ ${name(j.b.path)})${where}`;
 }
 
 /**
@@ -782,6 +788,12 @@ function JoinPanel() {
             <div className={`bite ${bite.level}`}>
               <Icon name={bite.level === 'ok' ? 'check' : 'warn'} size={16} stroke={2.2} />
               <span>{bite.text}</span>
+            </div>
+          )}
+          {result.ok && spec.family === 'fastener' && typeof join.params.inset === 'number' && ctx.contact && insetNote(ctx.contact, join.params) && (
+            <div className="bite warn" data-testid="inset-note">
+              <Icon name="warn" size={16} stroke={2.2} />
+              <span>{insetNote(ctx.contact, join.params)}</span>
             </div>
           )}
           {result.ok && <JoinClashWarning join={join} />}

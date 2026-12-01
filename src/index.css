@@ -1988,3 +1988,41 @@ select {
   white-space: normal;
   max-width: min(520px, 100%);
 }
+
+/* Contact strip: ordinate dimensions of the fastener positions */
+.cs-dim {
+  position: relative;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--assist);
+}
+.cs-dim-line {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--assist);
+}
+.cs-dim-tick {
+  position: absolute;
+  top: 1px;
+  width: 1px;
+  height: 12px;
+  background: var(--assist);
+  transform: translateX(-0.5px);
+}
+.cs-dim-tick.end {
+  top: -4px;
+  height: 16px;
+  background: var(--muted);
+}
+.cs-dim-label {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  line-height: 14px;
+}
+.cs-dim-label:not(.strong) {
+  color: var(--muted);
+}

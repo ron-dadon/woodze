@@ -16,7 +16,7 @@ import {
   rotationFromEulerDeg,
   type NewPartSpec,
 } from './project';
-import { applicableJoints, classifyHousing, contextFor, evaluateJoint, JOINT_SPECS, shouldSwap, spread, suggestedJointType } from './joints';
+import { applicableJoints, classifyHousing, contextFor, evaluateJoint, insetFits, JOINT_SPECS, shouldSwap, spread, suggestedJointType } from './joints';
 import { isSupported, pushOut, restingHeight, snapDelta } from './snapping';
 import { computeCutList } from './cutlist';
 import { parseProjectFile, serializeProject } from './fileFormat';
@@ -539,6 +539,17 @@ describe('fastener spacing on small faces', () => {
   });
   it('centres a single fastener', () => {
     expect(spread(0, 38, 1, 20)).toEqual([19]);
+  });
+  it('keeps a big inset that fits (3 screws, 100 mm inset, 270 mm face)', () => {
+    expect(spread(0, 270, 3, 100, 12)).toEqual([100, 135, 170]);
+    expect(insetFits(0, 270, 3, 100, 12)).toBe(true);
+  });
+  it('spreads evenly when the inset would push fasteners closer than the minimum gap', () => {
+    // 18 mm inset on a 38 mm face would leave 2 nails 2 mm apart
+    expect(insetFits(0, 38, 2, 18, 12)).toBe(false);
+    expect(spread(0, 38, 2, 18, 12)).toEqual([9.5, 28.5]);
+    // 130 mm inset on 270 → 5 mm apart: too tight for 4 mm screws (12 mm)
+    expect(spread(0, 270, 3, 130, 12)).toEqual([45, 135, 225]);
   });
 });
 

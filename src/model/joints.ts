@@ -113,20 +113,54 @@ function bAxisAlong(ctx: JointContext, axisInA: number): number {
   return -1;
 }
 
+/** Fasteners closer than this many diameters risk splitting the wood. */
+export const MIN_GAP_DIAMETERS = 3;
+
 /**
- * Evenly distributed positions along [lo, hi], `inset` from each end. When the
- * span is too short for the inset (e.g. 2 nails, 20 mm inset, on a 38 mm face)
- * the inset shrinks to half a cell (span / 2n), so the fasteners still split the
- * face evenly (9.5 / 28.5 mm) instead of bunching up in the middle.
+ * Does the requested `inset` leave room for `count` fasteners on [lo, hi]?
+ * It must fit at both ends and keep neighbours at least `minGap` apart.
  */
-export function spread(lo: number, hi: number, count: number, inset: number): number[] {
+export function insetFits(lo: number, hi: number, count: number, inset: number, minGap = 0): boolean {
+  const n = Math.max(1, Math.round(count));
+  const span = hi - lo;
+  if (n === 1 || inset < 0) return true;
+  const gap = (span - 2 * inset) / (n - 1);
+  return 2 * inset <= span && gap >= minGap - 1e-9;
+}
+
+/**
+ * Evenly distributed positions along [lo, hi], `inset` from each end — the
+ * user's inset is kept whenever it fits (see insetFits). When it doesn't
+ * (2 nails with a 20 mm inset on a 38 mm face, or an 18 mm inset that would
+ * leave them 2 mm apart) the fasteners split the span evenly instead: inset
+ * = half a cell (span / 2n), e.g. 9.5 / 28.5 mm.
+ */
+export function spread(lo: number, hi: number, count: number, inset: number, minGap = 0): number[] {
   const n = Math.max(1, Math.round(count));
   if (n === 1) return [(lo + hi) / 2];
   const span = hi - lo;
-  const ins = Math.max(0, Math.min(inset, span / (2 * n)));
+  const ins = insetFits(lo, hi, n, inset, minGap) ? Math.max(0, inset) : span / (2 * n);
   const a = lo + ins;
   const b = hi - ins;
   return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+}
+
+/**
+ * Why the layout isn't using the user's edge inset, if it isn't (shown in the
+ * join panel). null when the inset is used as typed.
+ */
+export function insetNote(c: Contact, p: JointParams): string | null {
+  const manual = Array.isArray(p.positions) && (p.positions as number[]).some((x) => Number.isFinite(x));
+  const { u, v } = planeAxes(c);
+  const inset = num(p, 'inset', 25);
+  const gap = MIN_GAP_DIAMETERS * num(p, 'diameter', 4);
+  const count = Math.round(num(p, 'count', 2));
+  const rows = Math.round(num(p, 'rows', 1));
+  const bad: string[] = [];
+  if (!manual && count > 1 && !insetFits(c.rect.min[u], c.rect.max[u], count, inset, gap)) bad.push('along the face');
+  if (rows > 1 && !insetFits(c.rect.min[v], c.rect.max[v], rows, inset, gap)) bad.push('across it');
+  if (!bad.length) return null;
+  return `The ${Math.round(inset * 10) / 10} mm edge inset doesn’t leave room ${bad.join(' or ')} (fasteners must stay ${MIN_GAP_DIAMETERS}× their diameter apart), so they are spread evenly instead.`;
 }
 
 /** Points (A frame) on the contact plane, laid out in rows × count. */
@@ -134,11 +168,12 @@ function layout(c: Contact, p: JointParams): Vec3[] {
   const { u, v } = planeAxes(c);
   const manual = Array.isArray(p.positions) ? (p.positions as number[]).filter((x) => Number.isFinite(x)) : [];
   const inset = num(p, 'inset', 25);
+  const minGap = MIN_GAP_DIAMETERS * num(p, 'diameter', 4);
   const us = manual.length
     ? manual.map((o) => c.rect.min[u] + o)
-    : spread(c.rect.min[u], c.rect.max[u], num(p, 'count', 2), inset);
+    : spread(c.rect.min[u], c.rect.max[u], num(p, 'count', 2), inset, minGap);
   const rows = Math.max(1, Math.round(num(p, 'rows', 1)));
-  const vs = spread(c.rect.min[v], c.rect.max[v], rows, inset);
+  const vs = spread(c.rect.min[v], c.rect.max[v], rows, inset, minGap);
   const pts: Vec3[] = [];
   for (const uu of us)
     for (const vv of vs) {
