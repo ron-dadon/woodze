@@ -693,3 +693,19 @@ viewer), fastener pick / save / remove against the local API, ring drags
 long press on a part (R3F's raycast needs real pointer coordinates).
 Noticed: the suggested nail length for two 18 mm boards (50 mm) already
 pokes through B — pre-existing.
+
+## Session 25 — refresh inside a project broke on the live site
+
+Report: refreshing on a project page (`/p/<id>`) left a blank page with
+"Failed to load module script" in the console.
+
+Cause: `vite.config.ts` had `base: './'` (relative asset URLs, a leftover
+from before URL routing). On `/p/<id>` the browser resolved
+`./assets/index.js` to `/p/assets/index.js`; that path doesn't exist, so the
+single-page fallback answered with `index.html` (MIME `text/html`) and the
+browser refused it as a module. The dev server always serves from `/`, so
+it never showed there.
+
+Fix: `base: '/'`. Checked with `vite preview` (Worker + built assets):
+`/p/abc` now references `/assets/index-….js`, which answers 200
+`text/javascript`.

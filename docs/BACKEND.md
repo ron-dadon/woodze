@@ -107,6 +107,10 @@ production.
   else's) shows the projects page with a message. Before Session 23 startup
   always opened the most recent project, even when refreshing the projects
   page. The Worker / Vite serve `index.html` for these paths (SPA fallback).
+  Built asset URLs are absolute (`base: '/'` in `vite.config.ts`): with the
+  old relative `./assets/…`, a refresh on `/p/<id>` asked for
+  `/p/assets/…`, got `index.html` back from the fallback, and failed with
+  "Failed to load module script" (Session 25; dev mode never showed it).
 * **Browser storage dropped**: nothing is written to IndexedDB any more.
   Projects saved there by earlier versions are not migrated (the user chose
   not to keep them, Session 18 follow-up); the IndexedDB code and Dexie are

@@ -8,7 +8,8 @@ export default defineConfig({
   // server and builds it alongside the app (docs/BACKEND.md); not under Vitest,
   // where the worker tests have their own project (worker/vitest.config.ts)
   plugins: [react(), ...(process.env.VITEST ? [] : [cloudflare()])],
-  base: './',
+  // absolute: deep links like /p/<id> must still load /assets/*
+  base: '/',
   build: {
     chunkSizeWarningLimit: 1200,
     rolldownOptions: {
