@@ -540,7 +540,7 @@ export function ViewportOverlays() {
       </div>
       {!join && !make && !mate && !hasSelection && (
         <div className="ov-hint hide-narrow">
-          <span>Drag a part to move it · drag empty space to orbit · two fingers to pan and zoom</span>
+          <span>Drag a part to move it · drag empty space to orbit · two fingers to pan and zoom · Shift + drag empty space (or drag in Select +) to box-select</span>
           <span>Parts slide on the floor · drag one over another to set it on top · Lift (or Alt) moves up / down · double-tap a component to edit it</span>
         </div>
       )}

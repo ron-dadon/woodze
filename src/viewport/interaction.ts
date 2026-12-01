@@ -2,7 +2,7 @@
  * Pointer interaction: tap to select, drag on a face to move with snapping
  * (docs/DESIGN.md §5). Works for mouse, pen and touch via Pointer Events.
  */
-import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type Mesh, type PerspectiveCamera } from 'three';
+import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, getContextAssemblyId, type MatePick } from '../store/useStore';
 import { suggestMateType } from '../model/mate';
@@ -15,11 +15,25 @@ interface Env {
   camera: Camera;
   dom: HTMLElement;
   controls: { enabled: boolean } | null;
+  scene?: Object3D;
 }
 
 let env: Env | null = null;
 export function setInteractionEnv(e: Env | null) {
   env = e;
+}
+
+export function getInteractionEnv(): Env | null {
+  return env;
+}
+
+/** Is there a selectable part (one in the edit context) under this screen point? */
+export function partAt(clientX: number, clientY: number): boolean {
+  if (!env?.scene) return false;
+  const r = env.dom.getBoundingClientRect();
+  const ray = new Raycaster();
+  ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), env.camera);
+  return ray.intersectObjects(env.scene.children, true).some((h) => typeof h.object.userData?.target === 'string');
 }
 
 const DRAG_START_PX = 6;

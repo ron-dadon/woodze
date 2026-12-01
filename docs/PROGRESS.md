@@ -356,3 +356,21 @@ hard to see (whole part tinted, face only a faint overlay).
   suggestion, upright half turn). 67 pass. **Browser**: rail + post → post's
   −x face to rail end: Flush auto-selected, post landed at x −400..−362,
   y 38..638 (flush, still on the rail).
+
+## Session 9 — 2026-12-01 (morning) — box selection
+
+**Request**: select several parts by dragging a selection area.
+
+* `src/viewport/marquee.ts`: window / crossing rule, rect normalisation,
+  corner projection. `useMarquee` + `MarqueeBox` in `Viewport.tsx`;
+  `partAt` raycast + scene in the interaction env; `.marquee` styles; hint
+  text and Gestures table row. Design in DESIGN §5c.
+* Why Shift-drag / Select +: plain drag on empty space already orbits (and
+  is the only one-finger orbit on touch), so box select needs a modifier on
+  desktop and a mode on tablets; Select + already means "build a selection".
+* **Tests**: `marquee.test.ts` (5, incl. real projection of two parts). 72
+  pass.
+* **Browser**: Select + drag left→right over 2 of 3 boards → 2 picked (the
+  partly-covered third not); right→left over the tip of the third → 1; plain
+  drag in Select still orbits (camera moved, nothing picked); Shift-drag shows
+  the solid "Fully inside" box and picked 2.

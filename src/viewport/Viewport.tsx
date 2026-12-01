@@ -6,10 +6,11 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore, type ViewDir } from '../store/useStore';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
-import { clearMateHover, onPartPointerDown, onPartPointerMove, setInteractionEnv } from './interaction';
+import { clearMateHover, getInteractionEnv, onPartPointerDown, partAt, onPartPointerMove, setInteractionEnv } from './interaction';
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
+import { marqueeMode, normRect, pickInRect, projectLeaves } from './marquee';
 import type { MatePick } from '../store/useStore';
 import type { Vec3 } from '../model/types';
 import { resolveContext } from '../model/geometry';
@@ -259,15 +260,15 @@ function GuideMesh({ guide, moving }: { guide: SnapGuide; moving: Box3 }) {
 }
 
 function InteractionBinder({ controls }: { controls: React.RefObject<OrbitControlsImpl | null> }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   useEffect(() => {
-    setInteractionEnv({ camera, dom: gl.domElement, controls: controls.current });
+    setInteractionEnv({ camera, dom: gl.domElement, controls: controls.current, scene });
     // dev-only handle for automated verification (move the camera from scripts)
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__woodlerView = { camera, controls: controls.current };
     return () => setInteractionEnv(null);
     // setInteractionEnv in deps: a hot reload of interaction.ts gives a fresh module
     // (env = null) and this effect must bind it again (dev only; stable in prod)
-  }, [camera, gl, controls, setInteractionEnv]);
+  }, [camera, gl, scene, controls, setInteractionEnv]);
   return null;
 }
 
@@ -409,10 +410,77 @@ function Scene() {
   );
 }
 
+/**
+ * Box selection (§5c): Shift + drag on empty space, or any drag on empty space
+ * in Select + mode. Starts in the capture phase so neither the orbit controls
+ * nor the part handlers see the gesture.
+ */
+function useMarquee() {
+  const [rect, setRect] = useState<{ ax: number; ay: number; bx: number; by: number } | null>(null);
+  const onPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = useStore.getState();
+    if (e.button !== 0 || !e.isPrimary || st.join || st.mate || st.screen !== 'editor') return;
+    if (!(st.multiSelect || e.shiftKey)) return;
+    if (partAt(e.clientX, e.clientY)) return; // dragging a part, as usual
+    const env = getInteractionEnv();
+    if (!env) return;
+    e.stopPropagation();
+    const box = env.dom.getBoundingClientRect();
+    const ax = e.clientX - box.left;
+    const ay = e.clientY - box.top;
+    const pointerId = e.pointerId;
+    let cur = { ax, ay, bx: ax, by: ay };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cur = { ax, ay, bx: ev.clientX - box.left, by: ev.clientY - box.top };
+      if (Math.hypot(cur.bx - ax, cur.by - ay) >= 6) setRect(cur);
+    };
+    const end = (ev: PointerEvent, cancel: boolean) => {
+      if (ev.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancelled);
+      setRect(null);
+      if (cancel || Math.hypot(cur.bx - ax, cur.by - ay) < 6) return;
+      const s = useStore.getState();
+      const leaves = buildSceneData(s.project, s.contextPath, null).leaves;
+      const items = projectLeaves(leaves, env.camera, box.width, box.height);
+      const ids = pickInRect(items, normRect(cur.ax, cur.ay, cur.bx, cur.by), marqueeMode(ax, cur.bx));
+      if (ids.length) s.select(ids, 'add');
+    };
+    const up = (ev: PointerEvent) => end(ev, false);
+    const cancelled = (ev: PointerEvent) => end(ev, true);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancelled);
+  };
+  return { rect, onPointerDownCapture };
+}
+
+function MarqueeBox({ rect }: { rect: { ax: number; ay: number; bx: number; by: number } }) {
+  const r = normRect(rect.ax, rect.ay, rect.bx, rect.by);
+  const mode = marqueeMode(rect.ax, rect.bx);
+  return (
+    <div
+      className={`marquee ${mode}`}
+      style={{ left: r.x0, top: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0 }}
+      data-testid="marquee"
+    >
+      <span className="marquee-tag">{mode === 'window' ? 'Fully inside' : 'Touching'}</span>
+    </div>
+  );
+}
+
 export function Viewport() {
   const pointerStart = useRef<[number, number] | null>(null);
+  const marquee = useMarquee();
   return (
-    <div className="viewport" onPointerDown={(e) => (pointerStart.current = [e.clientX, e.clientY])} data-testid="viewport">
+    <div
+      className="viewport"
+      onPointerDownCapture={marquee.onPointerDownCapture}
+      onPointerDown={(e) => (pointerStart.current = [e.clientX, e.clientY])}
+      data-testid="viewport"
+    >
       <Canvas
         camera={{ position: [1500, 1100, 1700], fov: 40, near: 5, far: 200000 }}
         dpr={[1, 2]}
@@ -427,6 +495,7 @@ export function Viewport() {
       >
         <Scene />
       </Canvas>
+      {marquee.rect && <MarqueeBox rect={marquee.rect} />}
     </div>
   );
 }

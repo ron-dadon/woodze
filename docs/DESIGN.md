@@ -165,6 +165,25 @@ SolidWorks-style mates for placing parts exactly, without dragging
   live; Apply commits it (one undo step) and keeps the tool open for the next
   mate. Enter applies, Esc clears picks / closes.
 
+## 5c. Box selection (marquee)
+
+`src/viewport/marquee.ts` (pure, tested) + `useMarquee` in `Viewport.tsx`.
+
+* **Start**: Shift + drag on empty space (mouse), or any one-finger / left
+  drag on empty space while **Select +** is on (touch: Select + trades
+  one-finger orbit for box select; two fingers still pan / zoom, Select turns
+  orbit back on). Starting on a part still drags the part. The gesture is
+  claimed in the capture phase on the viewport element, so the orbit controls
+  and part handlers never see it. Off while joining or mating.
+* **Rule** (CAD convention): drag left → right = **window**, a part is picked
+  only if fully inside (solid box, "Fully inside"); right → left =
+  **crossing**, picked if the box touches it (dashed box, "Touching").
+* **Test**: each leaf's 8 corners are projected to screen px; window = every
+  corner of every leaf of the target inside; crossing = the target's leaf
+  screen bounds overlap the box. A component counts as one target. Parts
+  outside the edit context are not pickable. Picks are **added** to the
+  selection (tap empty space in Select to clear).
+
 ## 6. Joints
 
 Catalog (`model/joints.ts`). Each joint type declares: label, family,
