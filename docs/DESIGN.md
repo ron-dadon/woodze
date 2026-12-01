@@ -272,7 +272,13 @@ end of the contact and are evenly spaced between. The typed inset is kept
 whenever it fits — both ends fit (2·inset ≤ span) **and** neighbours stay at
 least 3 diameters apart (`MIN_GAP_DIAMETERS`, the usual anti-split spacing).
 Otherwise they split the span evenly (inset = span / 2n) and the Join panel
-says why (`insetNote`). (Before Session 15 the inset was always capped at
+says why in plain words (`spacingNotes`, one note per direction):
+
+* yellow: the typed inset was replaced, with the cause (doesn't fit, or would
+  put them closer than 3 diameters) and the spacing used instead;
+* red: even spread as far apart as possible they are closer than 3 diameters
+  (e.g. 2 rows of 4 mm screws on a 19 mm edge, 9.5 mm apart), with what to do
+  ("Use 1 row", "Use at most 21 nails"). (Before Session 15 the inset was always capped at
 span / 2n, so a 100 mm inset on a 270 mm face silently became 45 mm.)
 
 The contact strip under the view draws the face at true proportions with an
@@ -284,8 +290,11 @@ that would overlap (measured in px) drop to further rows.
 rows, positions alternate between rows — row 1 takes the 1st, 3rd, 5th…
 position, row 2 the 2nd, 4th…, and further rows repeat odd / even. The
 positions themselves (count, inset, manual offsets) are unchanged; only which
-row each one lands on. One row ignores it. Dowels and pocket screws don't
-offer it.
+row each one lands on. **First & last in every row** (`staggerEnds`, on
+unless set false) keeps both end positions in all rows and alternates only
+the ones between — the usual way to stagger. The toggles appear only with 2+
+rows (`showIf` on the field; the second only when staggering). Dowels and
+pocket screws don't offer it.
 
 ### Joint highlight from the joints list
 

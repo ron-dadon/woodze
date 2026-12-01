@@ -7,7 +7,7 @@ import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
 import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
-import { evaluateJoint, fastenerBite, insetNote, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
+import { evaluateJoint, fastenerBite, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
 import type { AssemblyDef, Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
@@ -527,6 +527,9 @@ function contactSentence(ctx: JointContext, units: Units) {
   return `${b[0].toUpperCase()}${b.slice(1)} of ${kind(ctx.defB)} onto the ${faceWord(ctx, 'a')} of ${kind(ctx.defA)}, ${prettyLength(len, units)} of contact`;
 }
 
+/** plural fastener names for the spacing notes */
+const FASTENER_NOUN: Partial<Record<string, string>> = { screws: 'screws', nails: 'nails', dowels: 'dowels', pocket: 'pocket screws' };
+
 function ParamInput({ field, value, units, onChange }: { field: ParamField; value: JointParams[string] | undefined; units: Units; onChange: (v: JointParams[string]) => void }) {
   switch (field.kind) {
     case 'length':
@@ -553,12 +556,14 @@ function ParamInput({ field, value, units, onChange }: { field: ParamField; valu
           />
         </div>
       );
-    case 'bool':
+    case 'bool': {
+      const on = typeof value === 'boolean' ? value : !!field.defaultOn;
       return (
-        <button type="button" className={`pill-toggle ${value ? 'on' : ''}`} aria-pressed={!!value} title={field.help} data-testid={`param-${field.key}`} onClick={() => onChange(!value)}>
-          {value && <Icon name="check" size={18} stroke={2.2} />} {field.label}
+        <button type="button" className={`pill-toggle ${on ? 'on' : ''}`} aria-pressed={on} title={field.help} data-testid={`param-${field.key}`} onClick={() => onChange(!on)}>
+          {on && <Icon name="check" size={18} stroke={2.2} />} {field.label}
         </button>
       );
+    }
     case 'select':
       return (
         <div className="field">
@@ -779,6 +784,7 @@ function JoinPanel() {
           <div className="param-grid">
             {spec.fields
               .filter((f) => f.kind !== 'bool')
+              .filter((f) => !f.showIf || f.showIf(join.params))
               .map((f) => (
                 <ParamInput
                   key={`${join.type}-${f.key}`}
@@ -792,6 +798,7 @@ function JoinPanel() {
           <div className="chips">
             {spec.fields
               .filter((f) => f.kind === 'bool')
+              .filter((f) => !f.showIf || f.showIf(join.params))
               .map((f) => (
                 <ParamInput key={f.key} field={f} value={join.params[f.key]} units={project.units} onChange={(v) => update({ params: { ...join.params, [f.key]: v } })} />
               ))}
@@ -802,12 +809,16 @@ function JoinPanel() {
               <span>{bite.text}</span>
             </div>
           )}
-          {result.ok && spec.family === 'fastener' && typeof join.params.inset === 'number' && ctx.contact && insetNote(ctx.contact, join.params) && (
-            <div className="bite warn" data-testid="inset-note">
-              <Icon name="warn" size={16} stroke={2.2} />
-              <span>{insetNote(ctx.contact, join.params)}</span>
-            </div>
-          )}
+          {result.ok &&
+            spec.family === 'fastener' &&
+            typeof join.params.inset === 'number' &&
+            ctx.contact &&
+            spacingNotes(ctx.contact, join.params, (mm) => prettyLength(mm, project.units), FASTENER_NOUN[join.type]).map((n) => (
+              <div key={n.text} className={`bite ${n.level}`} data-testid="inset-note">
+                <Icon name="warn" size={16} stroke={2.2} />
+                <span>{n.text}</span>
+              </div>
+            ))}
           {result.ok && <JoinClashWarning join={join} />}
           {spec.fields.length > 0 && (
             <button className="link-btn" onClick={() => update({ params: spec.defaults(ctx) })}>

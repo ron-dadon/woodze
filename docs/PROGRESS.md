@@ -635,3 +635,16 @@ The user doesn't need projects from the IndexedDB era. Removed
 * Tests: `model/stagger.test.ts` (2 and 4 rows, one row, dowels excluded).
   Checked in the app on the example stool (5 per row × 2 rows → 5 screws in
   a zigzag in the 3D view and the contact strip).
+
+### Follow-up — clearer spacing notes, "first & last" stagger option
+
+* The edge-inset warning was hard to read. `insetNote` → `spacingNotes`:
+  one plain note per direction, in the project's units. Yellow when the
+  inset was replaced (says why and the spacing used); red when the fasteners
+  are still under 3 diameters apart after spreading, with a fix ("Use 1
+  row."). The old text also implied the problem was solved when it wasn't.
+* Stagger: "First & last in every row" (`staggerEnds`, default on) — ends in
+  every row, the middle alternates. Stagger toggles show only with 2+ rows
+  (`ParamField.showIf`); bool fields can default on (`defaultOn`).
+* Checked in the app: 5 × 2 rows on the stool's 19 mm apron edge → red "Use
+  1 row" note; stagger + ends → 7 screws; back to 1 row hides the toggles.

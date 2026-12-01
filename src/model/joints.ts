@@ -54,6 +54,10 @@ export interface ParamField {
   min?: number;
   max?: number;
   help?: string;
+  /** bool fields: the value when the param is missing (default false) */
+  defaultOn?: boolean;
+  /** shown only when this returns true for the current params (default: always) */
+  showIf?: (p: JointParams) => boolean;
 }
 
 /** Features expressed in A frame (B boxes not yet converted). */
@@ -145,22 +149,59 @@ export function spread(lo: number, hi: number, count: number, inset: number, min
   return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
 }
 
+export interface SpacingNote {
+  /** warn: your inset was replaced; bad: still too close after spreading */
+  level: 'warn' | 'bad';
+  text: string;
+}
+
 /**
- * Why the layout isn't using the user's edge inset, if it isn't (shown in the
- * join panel). null when the inset is used as typed.
+ * Plain-language notes on fastener spacing for the join panel: when the
+ * typed edge inset can't be used (and what happened instead), and when the
+ * fasteners end up closer than MIN_GAP_DIAMETERS × diameter even after being
+ * spread evenly. One note per direction (along the face / across it, i.e.
+ * rows). `fmt` formats a length in the project's units; `noun` is the plural
+ * fastener name ("screws").
  */
-export function insetNote(c: Contact, p: JointParams): string | null {
+export function spacingNotes(c: Contact, p: JointParams, fmt: (mm: number) => string, noun = 'fasteners'): SpacingNote[] {
   const manual = Array.isArray(p.positions) && (p.positions as number[]).some((x) => Number.isFinite(x));
   const { u, v } = planeAxes(c);
-  const inset = num(p, 'inset', 25);
-  const gap = MIN_GAP_DIAMETERS * num(p, 'diameter', 4);
-  const count = Math.round(num(p, 'count', 2));
-  const rows = Math.round(num(p, 'rows', 1));
-  const bad: string[] = [];
-  if (!manual && count > 1 && !insetFits(c.rect.min[u], c.rect.max[u], count, inset, gap)) bad.push('along the face');
-  if (rows > 1 && !insetFits(c.rect.min[v], c.rect.max[v], rows, inset, gap)) bad.push('across it');
-  if (!bad.length) return null;
-  return `The ${Math.round(inset * 10) / 10} mm edge inset doesn’t leave room ${bad.join(' or ')} (fasteners must stay ${MIN_GAP_DIAMETERS}× their diameter apart), so they are spread evenly instead.`;
+  const inset = Math.max(0, num(p, 'inset', 25));
+  const dia = num(p, 'diameter', 4);
+  const minGap = MIN_GAP_DIAMETERS * dia;
+  const count = Math.max(1, Math.round(num(p, 'count', 2)));
+  const rows = Math.max(1, Math.round(num(p, 'rows', 1)));
+  const why = `${fmt(minGap)} (${MIN_GAP_DIAMETERS} × the ${fmt(dia)} diameter) so the wood doesn’t split`;
+  const notes: SpacingNote[] = [];
+
+  const check = (span: number, n: number, kind: 'along' | 'rows') => {
+    if (n < 2 || insetFits(0, span, n, inset, minGap)) return;
+    const evenGap = span / n; // spacing after spreading evenly (inset = half of it)
+    const what = kind === 'rows' ? `${n} rows` : `${n} ${noun}`;
+    const face = kind === 'rows' ? `this ${fmt(span)}-wide face` : `this ${fmt(span)}-long face`;
+    if (evenGap < minGap - 1e-9) {
+      const max = Math.max(1, Math.floor(span / minGap + 1e-9));
+      const use = kind === 'rows' ? (max === 1 ? 'Use 1 row.' : `Use at most ${max} rows.`) : `Use at most ${max} ${noun}.`;
+      notes.push({
+        level: 'bad',
+        text: `${what[0].toUpperCase()}${what.slice(1)} don’t fit on ${face}: spread as far apart as possible, they are still only ${fmt(evenGap)} apart. Keep them at least ${why}. ${use}`,
+      });
+      return;
+    }
+    const cause =
+      2 * inset > span
+        ? `a ${fmt(inset)} edge inset on each side doesn’t fit on ${face}`
+        : `with a ${fmt(inset)} edge inset they would be only ${fmt((span - 2 * inset) / (n - 1))} apart; they need at least ${why}`;
+    const where = kind === 'rows' ? 'from each edge' : 'from each end';
+    notes.push({
+      level: 'warn',
+      text: `${kind === 'rows' ? 'Rows' : 'Edge inset'}: ${cause}. So the ${kind === 'rows' ? 'rows are' : `${noun} are`} spaced evenly instead: ${fmt(evenGap / 2)} ${where}, ${fmt(evenGap)} apart.`,
+    });
+  };
+
+  if (!manual) check(c.rect.max[u] - c.rect.min[u], count, 'along');
+  check(c.rect.max[v] - c.rect.min[v], rows, 'rows');
+  return notes;
 }
 
 /** Points (A frame) on the contact plane, laid out in rows × count. */
@@ -174,12 +215,14 @@ function layout(c: Contact, p: JointParams): Vec3[] {
     : spread(c.rect.min[u], c.rect.max[u], num(p, 'count', 2), inset, minGap);
   const rows = Math.max(1, Math.round(num(p, 'rows', 1)));
   const vs = spread(c.rect.min[v], c.rect.max[v], rows, inset, minGap);
-  // staggered: row 1 takes positions 1, 3, 5…, row 2 takes 2, 4, 6…, and so on alternately
+  // staggered: row 1 takes positions 1, 3, 5…, row 2 takes 2, 4, 6…, and so on alternately;
+  // the first and last positions stay in every row unless staggerEnds is false
   const stagger = p.stagger === true && vs.length > 1;
+  const keepEnd = (i: number) => p.staggerEnds !== false && (i === 0 || i === us.length - 1);
   const pts: Vec3[] = [];
   for (const [i, uu] of us.entries())
     for (const [r, vv] of vs.entries()) {
-      if (stagger && i % 2 !== r % 2) continue;
+      if (stagger && !keepEnd(i) && i % 2 !== r % 2) continue;
       const pt: Vec3 = [0, 0, 0];
       pt[c.axis] = c.plane;
       pt[u] = uu;
@@ -268,7 +311,16 @@ const drivenFields: ParamField[] = [
     key: 'stagger',
     label: 'Stagger rows',
     kind: 'bool',
-    help: 'With 2+ rows: row 1 takes positions 1, 3, 5…, row 2 takes 2, 4, 6…, alternating.',
+    help: 'Row 1 takes positions 1, 3, 5…, row 2 takes 2, 4, 6…, alternating.',
+    showIf: (p) => num(p, 'rows', 1) >= 2,
+  },
+  {
+    key: 'staggerEnds',
+    label: 'First & last in every row',
+    kind: 'bool',
+    help: 'Every row gets the first and last position; the ones between alternate.',
+    defaultOn: true,
+    showIf: (p) => num(p, 'rows', 1) >= 2 && p.stagger === true,
   },
 ];
 
@@ -343,6 +395,7 @@ const screws: JointSpec = {
       diameter: 4,
       positions: [],
       stagger: false,
+      staggerEnds: true,
     };
   },
   fields: drivenFields,
@@ -366,6 +419,7 @@ const nails: JointSpec = {
       diameter: 2.8,
       positions: [],
       stagger: false,
+      staggerEnds: true,
     };
   },
   fields: drivenFields,
@@ -397,7 +451,7 @@ const dowels: JointSpec = {
     const c = ctx.contact!;
     const len = num(p, 'length', 40);
     const dia = num(p, 'diameter', 8);
-    const fasteners = layout(c, { ...p, stagger: false }).map((pt) => ({
+    const fasteners = layout(c, { ...p, stagger: false, staggerEnds: false }).map((pt) => ({
       kind: 'dowel' as const,
       start: along(pt, c.axis, -c.sign * (len / 2)),
       end: along(pt, c.axis, c.sign * (len / 2)),
