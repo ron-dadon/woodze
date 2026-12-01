@@ -576,3 +576,9 @@ Design: **docs/BACKEND.md** (written first). What was built:
   my account" click (blocked by the session's safety check because it deletes
   browser data; covered by unit tests), real Google sign-in (needs your OAuth
   client), deploying.
+
+### Follow-up — 2026-12-01 — real Google sign-in confirmed
+
+The user created a development OAuth client (Testing mode, redirect URIs for
+localhost:5173 and :5178), put its keys in `.dev.vars` (never shared in chat,
+git-ignored) and signed in with Google locally: works end to end.
