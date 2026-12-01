@@ -27,6 +27,7 @@ import {
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
 import { applyJoinRequest, candidatePairs, newJoinRequest } from './joinLogic';
+import { buildSceneData } from '../viewport/sceneData';
 import { newId } from '../model/ids';
 import { FILE_EXTENSION, parseProjectFile, serializeProject } from '../model/fileFormat';
 import { deleteProject, loadProject, saveProject } from '../persistence/db';
@@ -148,9 +149,13 @@ export function commitJoin() {
   if (!s.join) return;
   const asmId = getContextAssemblyId();
   const editing = !!s.join.jointId;
-  s.commit(applyJoinRequest(s.project, asmId, s.join));
+  const before = buildSceneData(s.project, s.contextPath, null).fasteners.filter((f) => f.clash).length;
+  const next = applyJoinRequest(s.project, asmId, s.join);
+  const after = buildSceneData(next, s.contextPath, null).fasteners.filter((f) => f.clash).length;
+  s.commit(next);
   s.set({ join: null });
-  s.toast(editing ? 'Joint updated.' : 'Joined.');
+  if (after > before) s.toast(`${editing ? 'Joint updated' : 'Joined'} — but its hardware hits other fasteners (shown in red).`, 'error');
+  else s.toast(editing ? 'Joint updated.' : 'Joined.');
 }
 
 export function deleteJoint(jointId: string) {

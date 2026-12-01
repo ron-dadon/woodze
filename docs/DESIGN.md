@@ -263,6 +263,24 @@ Joints are re-evaluated every render from the **current** part positions, so if
 a part is moved away, the joint is flagged **broken** (red in the joint list)
 instead of drawing wrong geometry.
 
+### Hardware clashes
+
+`findFastenerClashes` (`viewport/sceneData.ts`, run by `buildSceneData` on
+the whole project): every screw / nail / dowel is a rod — its axis segment
+plus its radius, in world coordinates. Two hit when their axes pass closer
+than the sum of the radii (closest points between segments, after a box
+pre-filter; 0.1 mm tolerance). Fasteners of the same joint are checked too
+(e.g. too many in too little space).
+
+Shown: clashing fasteners red and visible through the wood, a red dot where
+each pair meets, a red chip over the view, a warning on each affected joint
+in the joints list, a live warning in the Join panel before Apply (the
+preview project is checked; only clashes involving the joint being made /
+edited are reported), and a warning toast if Apply adds clashes. Not
+blocking: the user decides (change count / inset / length, or move parts).
+Not checked yet: fasteners against joinery cuts (a screw through a mortise).
+Session 13.
+
 ## 7. State & undo
 
 `useStore` (zustand) holds `project`, `selection`, `contextPath`, UI flags and

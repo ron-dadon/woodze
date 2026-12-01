@@ -12,6 +12,7 @@ import type { SnapGuide } from '../model/snapping';
 import { closeMate, startMate } from './mateLogic';
 import { Icon } from './Icon';
 import { Segmented } from './controls';
+import { buildSceneData } from '../viewport/sceneData';
 import {
   contactsOf,
   deleteSelection,
@@ -521,6 +522,22 @@ function ContextBanner() {
   );
 }
 
+/** Fasteners that run into each other anywhere in the view (docs/DESIGN.md §6). */
+function ClashChip() {
+  const project = useStore((s) => s.project);
+  const contextPath = useStore((s) => s.contextPath);
+  const n = useMemo(() => buildSceneData(project, contextPath, null).fasteners.filter((f) => f.clash).length, [project, contextPath]);
+  if (!n) return null;
+  return (
+    <div className="chip danger" data-testid="clash-chip" role="status">
+      <Icon name="warn" />
+      <span>
+        {n} fastener{n > 1 ? 's' : ''} {n > 1 ? 'hit' : 'hits'} other hardware — shown in red. Check the joints list.
+      </span>
+    </div>
+  );
+}
+
 export function ViewportOverlays() {
   const join = useStore((s) => s.join);
   const make = useStore((s) => s.makeComponent);
@@ -532,6 +549,8 @@ export function ViewportOverlays() {
       <div className="ov-top-left">
         {drag ? <SnapChip /> : join ? <JoinChips /> : mate ? (
           <MateChip />
+        ) : !make ? (
+          <ClashChip />
         ) : make ? (
           <div className="chip light">
             <b>Tap parts to add or remove</b>

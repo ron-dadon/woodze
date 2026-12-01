@@ -10,7 +10,8 @@ import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProj
 import { evaluateJoint, fastenerBite, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
-import type { Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
+import type { AssemblyDef, Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
+import type { JoinRequest } from '../store/useStore';
 import { HoldButton, LengthInput, SectionTitle, Segmented, Stepper, Swatch, TextInput, Toggle } from './controls';
 import { Icon } from './Icon';
 import {
@@ -30,7 +31,8 @@ import {
   startJoin,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { applyJoinRequest, candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { buildSceneData } from '../viewport/sceneData';
 import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
 import { mateTypesFor } from '../model/mate';
@@ -62,8 +64,11 @@ function JointList({ filter }: { filter?: string }) {
   const project = useStore((s) => s.project);
   const set = useStore((s) => s.set);
   const asmId = useContextAssemblyId();
+  const contextPath = useStore((s) => s.contextPath);
   const asm = getAssembly(project, asmId);
   const joints = asm.joints.filter((j) => !filter || j.a.path[0] === filter || j.b.path[0] === filter);
+  // fastener clashes, per joint at this level
+  const scene = useMemo(() => buildSceneData(project, contextPath, null), [project, contextPath]);
   if (!joints.length) return <p className="empty">No joints yet.</p>;
   const edit = (j: Joint) =>
     set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
@@ -71,14 +76,23 @@ function JointList({ filter }: { filter?: string }) {
     <div className="list-card">
       {joints.map((j) => {
         const ev = evaluateJoint(project, asmId, j);
+        const clashes = scene.joints.find((x) => x.joint.id === j.id)?.clashes ?? 0;
+        const hitJoints = [
+          ...new Set(scene.clashes.flatMap((c) => (c.jointA === j.id ? [c.jointB] : c.jointB === j.id ? [c.jointA] : [])).filter((id) => id !== j.id)),
+        ];
         return (
-          <div key={j.id} className={`list-row ${ev.ok ? '' : 'broken'}`}>
+          <div key={j.id} className={`list-row ${ev.ok && !clashes ? '' : 'broken'}`} data-testid={clashes ? 'joint-clash' : undefined}>
             <div className="grow col">
               <span className="strong">{JOINT_SPECS[j.type]?.label ?? j.type}</span>
               <small className="soft">
                 {pathName(project, asmId, j.a.path)} ↔ {pathName(project, asmId, j.b.path)}
               </small>
               {!ev.ok && <small className="danger-text">{ev.reason}</small>}
+              {clashes > 0 && (
+                <small className="danger-text">
+                  {clashes} fastener{clashes > 1 ? 's' : ''} {clashes > 1 ? 'hit' : 'hits'} {hitJoints.length ? hitJoints.map((id) => jointLabel(project, asmId, id)).join(', ') : 'each other'}
+                </small>
+              )}
             </div>
             <button className="icon-btn sm" onClick={() => edit(j)} aria-label="Edit joint" data-testid="edit-joint">
               <Icon name="edit" size={18} />
@@ -560,6 +574,52 @@ function LengthList({ field, value, units, onChange }: { field: ParamField; valu
   );
 }
 
+/** Name of a joint for messages: "Screws (2×4 ↔ 2×4)". */
+function jointLabel(project: Project, asmId: string, jointId: string): string {
+  const j = getAssembly(project, asmId).joints.find((x) => x.id === jointId);
+  if (!j) return 'a joint inside a component';
+  return `${JOINT_SPECS[j.type]?.label ?? j.type} (${pathName(project, asmId, j.a.path).split(' › ').pop()} ↔ ${pathName(project, asmId, j.b.path).split(' › ').pop()})`;
+}
+
+/**
+ * Live check while joining (docs/DESIGN.md §6 "Hardware clashes"): would this
+ * joint's screws / nails / dowels run into another fastener?
+ */
+function JoinClashWarning({ join }: { join: JoinRequest }) {
+  const project = useStore((s) => s.project);
+  const contextPath = useStore((s) => s.contextPath);
+  const asmId = useContextAssemblyId();
+  const info = useMemo(() => {
+    try {
+      const before = new Set(Object.values(project.definitions).flatMap((d) => (d.kind === 'assembly' ? (d as AssemblyDef).joints.map((j) => j.id) : [])));
+      const preview = applyJoinRequest(project, asmId, join);
+      const mine = (id: string) => (join.jointId ? id === join.jointId : !before.has(id));
+      const d = buildSceneData(preview, contextPath, null);
+      const hits = d.clashes.filter((c) => mine(c.jointA) || mine(c.jointB));
+      if (!hits.length) return null;
+      const ownKeys = new Set(hits.flatMap((c) => [mine(c.jointA) ? c.a : null, mine(c.jointB) ? c.b : null]).filter(Boolean));
+      const others = [...new Set(hits.flatMap((c) => [c.jointA, c.jointB]).filter((id) => !mine(id)))];
+      const self = hits.some((c) => mine(c.jointA) && mine(c.jointB));
+      return { count: ownKeys.size, others: others.map((id) => jointLabel(preview, asmId, id)), self };
+    } catch {
+      return null;
+    }
+  }, [project, contextPath, asmId, join]);
+  if (!info) return null;
+  const what = JOINT_SPECS[join.type]?.label.toLowerCase().replace(' / brads', '') ?? 'fasteners';
+  return (
+    <div className="bite bad" data-testid="join-clash">
+      <Icon name="warn" size={16} stroke={2.2} />
+      <span>
+        {info.count} {what} {info.count === 1 ? 'hits' : 'hit'}{' '}
+        {info.others.length ? `the hardware of ${info.others.join(', ')}` : ''}
+        {info.others.length && info.self ? ' and ' : ''}
+        {info.self ? 'each other' : ''}. Change the count, inset or length, or move the parts — shown in red in the view.
+      </span>
+    </div>
+  );
+}
+
 function JoinPanel() {
   const project = useStore((s) => s.project);
   const join = useStore((s) => s.join)!;
@@ -694,6 +754,7 @@ function JoinPanel() {
               <span>{bite.text}</span>
             </div>
           )}
+          {result.ok && <JoinClashWarning join={join} />}
           {spec.fields.length > 0 && (
             <button className="link-btn" onClick={() => update({ params: spec.defaults(ctx) })}>
               Reset to suggested values

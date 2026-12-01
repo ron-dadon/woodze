@@ -212,8 +212,15 @@ function FastenerMesh({ f }: { f: RenderFastener }) {
     <group position={position} quaternion={quaternion}>
       <mesh renderOrder={2}>
         <cylinderGeometry args={[diameter / 2, diameter / 2, length, 12]} />
-        <meshBasicMaterial color={metal ? '#6B6760' : '#D9BF92'} />
+        <meshBasicMaterial color={f.clash ? '#DC2626' : metal ? '#6B6760' : '#D9BF92'} />
       </mesh>
+      {f.clash && (
+        // hits another fastener: red, and visible through the wood
+        <mesh renderOrder={12}>
+          <cylinderGeometry args={[diameter / 2 + 0.6, diameter / 2 + 0.6, length, 12]} />
+          <meshBasicMaterial color="#DC2626" transparent opacity={0.55} depthTest={false} depthWrite={false} />
+        </mesh>
+      )}
       {metal && (
         // design: ink dot with a white ring
         <group position={[0, -length / 2 - 0.4, 0]}>
@@ -396,6 +403,13 @@ function Scene() {
       })}
       {data.fasteners.map((f) => (
         <FastenerMesh key={f.key} f={f} />
+      ))}
+      {data.clashes.map((c, i) => (
+        // where two fasteners meet (world coordinates)
+        <mesh key={`clash-${i}`} position={c.point} renderOrder={13}>
+          <sphereGeometry args={[6, 16, 12]} />
+          <meshBasicMaterial color="#DC2626" transparent opacity={0.85} depthTest={false} depthWrite={false} />
+        </mesh>
       ))}
       {mate && (
         <group matrixAutoUpdate={false} matrix={ctxMatrix}>

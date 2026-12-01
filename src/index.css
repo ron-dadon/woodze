@@ -1975,3 +1975,16 @@ select {
   flex: none;
   margin-top: 2px;
 }
+
+/* Hardware clash warning (fasteners hitting each other) */
+.chip.danger {
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.28);
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
+  max-width: min(520px, 100%);
+}

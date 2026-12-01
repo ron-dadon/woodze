@@ -431,3 +431,24 @@ direction the drag started.
   to 0, chip "Locked to the X axis"; diagonal move stayed on X (240, 0);
   releasing Shift freed it (240, 200); Shift again + release → committed at
   x 240, z 0. Screenshot showed the blue dashed Z line and chip.
+
+## Session 13 — 2026-12-01 (morning) — hardware clash warnings
+
+**Request**: warn when joint hardware (screws, dowels…) runs into other
+hardware — e.g. a third part screwed on, and its screws hit the first joint's.
+
+* `findFastenerClashes` + `closestPoints` in `sceneData.ts`; `clash` flag on
+  render fasteners, `clashes` per context joint, `clashes` list in scene data.
+* UI: red fasteners (+ see-through red sleeve) and red dots in the view;
+  `ClashChip` over the view; joints list rows marked with "N fasteners hit
+  <joint>"; `JoinClashWarning` live in the Join panel; warning toast when a
+  join adds clashes.
+* **Tests**: `clashes.test.ts` (4: segment maths, single joint clean, screws
+  from both sides into a middle board clash, short screws don't). 84 pass.
+* **Browser**: three stacked 2x4s, bottom screwed into middle; joining the top
+  one with default screws showed "5 screws hit the hardware of Screws
+  (2x4 ↔ 2x4)" before Apply, red screws + dots in X-ray; after Apply: chip
+  "10 fasteners hit other hardware", both joints flagged. Shortening only one
+  joint to 50 mm still (correctly) clashed (70 mm screws reach 32 mm into the
+  middle board, 50 mm from above reach down to 26 mm); both at 50 mm → all
+  warnings gone.
