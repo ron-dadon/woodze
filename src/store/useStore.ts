@@ -77,6 +77,8 @@ interface State {
   join: JoinRequest | null;
   /** Mate tool open (align / snap a face or point onto another) */
   mate: MateState | null;
+  /** face / point under the mouse while mating (what a tap would pick) */
+  mateHover: MatePick | null;
   saveState: SaveState;
   screen: Screen;
   leftPanel: LeftPanel;
@@ -118,6 +120,7 @@ export const useStore = create<State>((set, get) => ({
   drag: null,
   join: null,
   mate: null,
+  mateHover: null,
   saveState: 'saved',
   screen: 'editor',
   leftPanel: null,
@@ -163,6 +166,7 @@ export const useStore = create<State>((set, get) => ({
       contextPath: [],
       join: null,
       mate: null,
+      mateHover: null,
       drag: null,
       makeComponent: null,
       saveState: 'saved',

@@ -143,13 +143,23 @@ SolidWorks-style mates for placing parts exactly, without dragging
   Tapping the same part again re-picks; a tap after two picks starts over.
 * **Types**: faces → **Touch** (faces meet, facing each other) or **Flush**
   (same plane, same direction); anything with a point → **Meet** (point to
-  point, or point into a face's plane).
+  point, or point into a face's plane). On the second face pick the type is
+  chosen for the user: faces already pointing the same way → Flush, facing
+  each other → Touch (whichever needs no half turn); the panel can change it.
 * **Solve**: if two faces aren't parallel the moving part turns about the
-  picked point (shortest rotation; e.g. 90°), then slides along the fixed
+  picked point (shortest rotation; e.g. 90°; a half turn goes about the
+  vertical so upright parts stay upright), then slides along the fixed
   face's normal by the plane distance + gap. Sideways it stays put, except:
-  "Centre on the face" lines up the face centres, and if the faces would not
-  overlap at all it slides the shortest way until they do (so Touch always
-  touches). A component moves as a whole (picks resolve to the context-level
+  "Centre on the face" lines up the face centres, and for **Touch** only, if
+  the faces would not overlap at all it slides the shortest way until they do
+  (so Touch always touches). Flush never slides: flush faces are usually side
+  by side (a leg's outside flush with a rail's end), and sliding them into
+  overlap pushed the leg down into the rail.
+* **Feedback**: picked faces are drawn as a solid patch (orange = moves, blue
+  = stays) with a thick outline and an arrow out of the face; a faint pass
+  shows them through other parts. With a mouse, the face / point under the
+  pointer is previewed before tapping. Part tints are kept light while mating
+  so the faces stand out. A component moves as a whole (picks resolve to the context-level
   instance).
 * **Preview / apply**: with two picks, the scene renders the moved project
   live; Apply commits it (one undo step) and keeps the tool open for the next

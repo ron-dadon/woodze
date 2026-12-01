@@ -5,7 +5,7 @@
 import { Matrix3, Matrix4, Plane, Raycaster, Vector2, Vector3, type Camera, type Mesh, type PerspectiveCamera } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, getContextAssemblyId, type MatePick } from '../store/useStore';
-import { mateTypesFor } from '../model/mate';
+import { suggestMateType } from '../model/mate';
 import { leafAABB, leavesOfInstance, getAssembly, resolveContext, unionBoxes } from '../model/geometry';
 import { setTransforms } from '../model/project';
 import { isSupported, penetrates, pushOut, restingHeight, snapDelta, type SnapGuide } from '../model/snapping';
@@ -260,10 +260,8 @@ const vec = (a: Vector3): Vec3 => [a.x, a.y, a.z];
  * midpoint or centre of the tapped face) of the tapped part. The first pick is
  * the part that moves, the second the part it goes to.
  */
-function pickMateRef(e: ThreeEvent<PointerEvent>, target: string) {
-  e.stopPropagation();
-  const st = useStore.getState();
-  const mate = st.mate!;
+/** The face (or snapped point) of `target` under the pointer, in context coordinates. */
+function mateRefAt(e: ThreeEvent<PointerEvent>, target: string, pickKind: MatePick['kind']): MatePick {
   const obj = e.object as Mesh;
   const geo = obj.geometry;
   if (!geo.boundingBox) geo.computeBoundingBox();
@@ -291,7 +289,7 @@ function pickMateRef(e: ThreeEvent<PointerEvent>, target: string) {
   const wm = (w0 + w1) / 2;
   const hit = obj.worldToLocal(e.point.clone());
   let local: Vector3;
-  if (mate.pickKind === 'face') local = at(hit.getComponent(u), hit.getComponent(w));
+  if (pickKind === 'face') local = at(hit.getComponent(u), hit.getComponent(w));
   else {
     // nearest of the face's corners, edge midpoints and centre
     const cands = [u0, um, u1].flatMap((cu) => [w0, wm, w1].map((cw) => at(cu, cw)));
@@ -300,17 +298,41 @@ function pickMateRef(e: ThreeEvent<PointerEvent>, target: string) {
   const nLocal = new Vector3();
   nLocal.setComponent(ax, sign);
   const normal = nLocal.transformDirection(world).transformDirection(ctxInv);
-  const pick: MatePick = {
+  return {
     target,
-    kind: mate.pickKind,
+    kind: pickKind,
     point: toCtx(local),
     normal: vec(normal),
     faceCenter: toCtx(at(um, wm)),
     quad: [at(u0, w0), at(u1, w0), at(u1, w1), at(u0, w1)].map(toCtx),
   };
+}
+
+function pickMateRef(e: ThreeEvent<PointerEvent>, target: string) {
+  e.stopPropagation();
+  const st = useStore.getState();
+  const mate = st.mate!;
+  const pick = mateRefAt(e, target, mate.pickKind);
   let picks = mate.picks;
   if (picks.length !== 1 || picks[0].target === target) picks = [pick];
   else picks = [picks[0], pick];
-  const allowed = picks.length === 2 ? mateTypesFor(picks[0].kind, picks[1].kind) : [mate.type];
-  st.set({ mate: { ...mate, picks, type: allowed.includes(mate.type) ? mate.type : allowed[0] } });
+  // two picks: start from the type that needs the least turning (faces that
+  // already point the same way → Flush); the panel can still change it
+  const type = picks.length === 2 ? suggestMateType(picks[0], picks[1]) : mate.type;
+  st.set({ mate: { ...mate, picks, type }, mateHover: null });
+}
+
+/** Mouse hover while mating: preview the face / point a tap would pick. */
+export function onPartPointerMove(e: ThreeEvent<PointerEvent>, target: string | null) {
+  const st = useStore.getState();
+  if (!st.mate || target === null || e.pointerType !== 'mouse') return;
+  e.stopPropagation();
+  const pick = mateRefAt(e, target, st.mate.pickKind);
+  const cur = st.mateHover;
+  const same = cur && cur.target === pick.target && cur.point.every((x, i) => Math.abs(x - pick.point[i]) < (pick.kind === 'face' ? Infinity : 1e-6)) && cur.normal.every((x, i) => Math.abs(x - pick.normal[i]) < 1e-6);
+  if (!same) st.set({ mateHover: pick });
+}
+
+export function clearMateHover() {
+  if (useStore.getState().mateHover) useStore.getState().set({ mateHover: null });
 }

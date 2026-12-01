@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore, type ViewDir } from '../store/useStore';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
-import { onPartPointerDown, setInteractionEnv } from './interaction';
+import { clearMateHover, onPartPointerDown, onPartPointerMove, setInteractionEnv } from './interaction';
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
@@ -34,9 +34,12 @@ function PartMesh({
   dimmed,
   xray,
   onHover,
+  faintTint,
 }: {
   leaf: RenderLeaf;
   emphasis: Emphasis;
+  /** while mating, tint the parts lightly so the picked faces stand out */
+  faintTint?: boolean;
   dimmed: boolean;
   xray: boolean;
   onHover: (target: string | null) => void;
@@ -62,7 +65,7 @@ function PartMesh({
   useEffect(() => () => material.dispose(), [material]);
   const look = MATERIALS[def.material] ?? MATERIALS.pine;
   const tint = emphasis === 'a' ? VIEW.act : emphasis === 'b' ? VIEW.assist : null;
-  updateWoodMaterial(material, look, { tint, tintAmt: 0.22, opacity: dimmed ? 0.18 : xray ? 0.35 : 1 });
+  updateWoodMaterial(material, look, { tint, tintAmt: faintTint ? 0.08 : 0.22, opacity: dimmed ? 0.18 : xray ? 0.35 : 1 });
 
   // Foundations › Viewport states: hairline idle, 2px ink hover, orange selected
   // (drawn through other parts), orange / blue for join A / B.
@@ -87,7 +90,11 @@ function PartMesh({
         e.stopPropagation();
         onHover(leaf.target);
       }}
-      onPointerOut={() => onHover(null)}
+      onPointerMove={(e) => onPartPointerMove(e, leaf.target)}
+      onPointerOut={() => {
+        onHover(null);
+        clearMateHover();
+      }}
       userData={{ key: leaf.key, target: leaf.target }}
     >
       {edgePoints.length > 0 && (
@@ -119,33 +126,61 @@ function PartMesh({
   );
 }
 
-/** A picked mate face (tinted quad) or point (dot), in context coordinates. */
-function MateMarker({ pick, color, map }: { pick: MatePick; color: string; map?: (p: Vec3) => Vec3 }) {
-  const m = map ?? ((p: Vec3) => p);
+/**
+ * A picked mate face or point, in context coordinates: a solid face patch
+ * (drawn where visible, plus a faint pass through other parts), a thick
+ * outline, and an arrow out of the face so the picked side is unmistakable.
+ * `hover` draws the lighter "a tap would pick this" version.
+ */
+function MateMarker({ pick, color, map, hover }: { pick: MatePick; color: string; map?: (p: Vec3) => Vec3; hover?: boolean }) {
   const geom = useMemo(() => {
-    const n = new Vector3(...(map ? m(add(pick.point, pick.normal)) : add(pick.point, pick.normal))).sub(new Vector3(...m(pick.point))).normalize();
-    const lift = (p: Vec3): [number, number, number] => {
-      const q = new Vector3(...m(p)).addScaledVector(n, 0.6);
+    const m = map ?? ((p: Vec3) => p);
+    const n = new Vector3(...m(add(pick.point, pick.normal))).sub(new Vector3(...m(pick.point))).normalize();
+    const lift = (p: Vec3, by = 0.6): [number, number, number] => {
+      const q = new Vector3(...m(p)).addScaledVector(n, by);
       return [q.x, q.y, q.z];
     };
-    const q = pick.quad.map(lift);
-    return { q, outline: [...q, q[0]], dot: lift(pick.point) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const q = pick.quad.map((p) => lift(p));
+    const flat = new Float32Array([...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]]);
+    // arrow out of the face: sized to the face, within sensible limits
+    const size = Math.min(new Vector3(...q[0]).distanceTo(new Vector3(...q[1])), new Vector3(...q[1]).distanceTo(new Vector3(...q[2])));
+    const len = Math.max(40, Math.min(120, size * 1.5));
+    const base = pick.kind === 'face' ? pick.faceCenter : pick.point;
+    const from = lift(base);
+    const tip = lift(base, len);
+    const coneAt = lift(base, len - 9);
+    const coneQ = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), n).toArray() as [number, number, number, number];
+    return { q, flat, outline: [...q, q[0]], dot: lift(pick.point), from, tip, coneAt, coneQ };
   }, [pick, map]);
+  const fill = hover ? 0.35 : 0.8;
   return (
     <group>
       {pick.kind === 'face' && (
-        <mesh renderOrder={20}>
-          <bufferGeometry>
-            <bufferAttribute
-              attach="attributes-position"
-              args={[new Float32Array([...geom.q[0], ...geom.q[1], ...geom.q[2], ...geom.q[0], ...geom.q[2], ...geom.q[3]]), 3]}
-            />
-          </bufferGeometry>
-          <meshBasicMaterial color={color} transparent opacity={0.45} side={2} depthTest={false} />
-        </mesh>
+        <>
+          <mesh renderOrder={20}>
+            <bufferGeometry>
+              <bufferAttribute attach="attributes-position" args={[geom.flat, 3]} />
+            </bufferGeometry>
+            <meshBasicMaterial color={color} transparent opacity={fill} side={2} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
+          </mesh>
+          <mesh renderOrder={19}>
+            <bufferGeometry>
+              <bufferAttribute attach="attributes-position" args={[geom.flat, 3]} />
+            </bufferGeometry>
+            <meshBasicMaterial color={color} transparent opacity={0.15} side={2} depthTest={false} depthWrite={false} />
+          </mesh>
+        </>
       )}
-      <Line points={geom.outline} color={color} lineWidth={2.5} depthTest={false} renderOrder={21} />
+      <Line points={geom.outline} color={color} lineWidth={hover ? 2 : 4} depthTest={false} renderOrder={21} />
+      {!hover && (
+        <>
+          <Line points={[geom.from, geom.coneAt]} color={color} lineWidth={3} depthTest={false} renderOrder={21} />
+          <mesh position={geom.coneAt} quaternion={geom.coneQ} renderOrder={22}>
+            <coneGeometry args={[7, 18, 16]} />
+            <meshBasicMaterial color={color} depthTest={false} />
+          </mesh>
+        </>
+      )}
       <mesh position={geom.dot} renderOrder={22}>
         <sphereGeometry args={[pick.kind === 'point' ? 10 : 5, 16, 12]} />
         <meshBasicMaterial color={color} depthTest={false} />
@@ -284,6 +319,7 @@ function Scene() {
   const xray = useStore((s) => s.xray);
   const join = useStore((s) => s.join);
   const mate = useStore((s) => s.mate);
+  const mateHover = useStore((s) => s.mateHover);
   const controls = useRef<OrbitControlsImpl | null>(null);
   const [hover, setHover] = useState<string | null>(null);
 
@@ -345,7 +381,7 @@ function Scene() {
                 : !join && leaf.target !== null && leaf.target === hover && !drag
                   ? 'hover'
                   : 'idle';
-        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={xray} onHover={setHover} />;
+        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={xray} onHover={setHover} faintTint={!!mate} />;
       })}
       {data.fasteners.map((f) => (
         <FastenerMesh key={f.key} f={f} />
@@ -355,6 +391,9 @@ function Scene() {
           {mate.picks.map((p, i) => (
             <MateMarker key={i} pick={p} color={i === 0 ? VIEW.act : VIEW.assist} map={i === 0 ? mateOut?.result.map : undefined} />
           ))}
+          {mateHover && mate.picks.length < 2 && (
+            <MateMarker hover pick={mateHover} color={mate.picks.length === 0 ? VIEW.act : VIEW.assist} />
+          )}
         </group>
       )}
       {drag?.movingBox && (

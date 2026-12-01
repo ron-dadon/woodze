@@ -17,7 +17,7 @@ export function startMate() {
 }
 
 export function closeMate() {
-  useStore.getState().set({ mate: null });
+  useStore.getState().set({ mate: null, mateHover: null });
 }
 
 /** The solved mate and the project with the moving part moved (null until both picks exist). */

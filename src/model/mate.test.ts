@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mateTypesFor, solveMate, type MateRef } from './mate';
+import { mateTypesFor, solveMate, suggestMateType, type MateRef } from './mate';
 import type { Vec3 } from './types';
 
 const ident = { position: [0, 0, 0] as Vec3, rotation: [0, 0, 0, 1] as [number, number, number, number] };
@@ -107,5 +107,53 @@ describe('solveMate: touch really touches', () => {
       { type: 'touch', offset: 0, centre: false },
     );
     close(r.position, [0, 38, 0]);
+  });
+});
+
+describe('solveMate: flush beside, and half turns', () => {
+  // a 2x2 post (x -19..19, y 38..638) standing on a rail (x -400..400, y 0..38)
+  const postLeft: MateRef = {
+    kind: 'face',
+    point: [-19, 300, 0],
+    normal: [-1, 0, 0],
+    faceCenter: [-19, 338, 0],
+    quad: [
+      [-19, 38, -19],
+      [-19, 638, -19],
+      [-19, 638, 19],
+      [-19, 38, 19],
+    ],
+  };
+  const railEnd: MateRef = {
+    kind: 'face',
+    point: [-400, 20, 5],
+    normal: [-1, 0, 0],
+    faceCenter: [-400, 19, 0],
+    quad: [
+      [-400, 0, -19],
+      [-400, 38, -19],
+      [-400, 38, 19],
+      [-400, 0, 19],
+    ],
+  };
+  it('puts the post flush with the rail end without sliding it down into the rail', () => {
+    const post = { position: [0, 338, 0] as Vec3, rotation: [0, 0, 0, 1] as [number, number, number, number] };
+    const r = solveMate(post, postLeft, railEnd, { type: 'flush', offset: 0, centre: false });
+    close(r.position, [-381, 338, 0]);
+    expect(r.turned).toBe(0);
+  });
+  it('suggests flush for faces pointing the same way, touch for facing ones', () => {
+    expect(suggestMateType(postLeft, railEnd)).toBe('flush');
+    expect(suggestMateType(postLeft, { ...railEnd, normal: [1, 0, 0] })).toBe('touch');
+    expect(suggestMateType({ ...postLeft, kind: 'point' }, railEnd)).toBe('coincident');
+  });
+  it('turns a half turn about the vertical, so an upright post stays upright', () => {
+    const post = { position: [0, 338, 0] as Vec3, rotation: [0, 0, 0, 1] as [number, number, number, number] };
+    const r = solveMate(post, postLeft, railEnd, { type: 'touch', offset: 0, centre: false });
+    expect(Math.round(r.turned)).toBe(180);
+    // still upright: the part's up axis maps to world up
+    const top = r.map([0, 638, 0]);
+    const bottom = r.map([0, 38, 0]);
+    expect(top[1] - bottom[1]).toBeCloseTo(600, 6);
   });
 });

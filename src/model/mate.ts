@@ -51,6 +51,32 @@ export function mateTypesFor(a: MateKind, b: MateKind): MateType[] {
 }
 
 /**
+ * The mate type that needs the least turning for two picked faces: faces that
+ * already point the same way want Flush (lining up the outsides of two
+ * boards), faces that point at each other want Touch. Anything with a point
+ * is a Meet.
+ */
+export function suggestMateType(a: MateRef, b: MateRef): MateType {
+  if (a.kind !== 'face' || b.kind !== 'face') return 'coincident';
+  return v(a.normal).normalize().dot(v(b.normal).normalize()) > 0 ? 'flush' : 'touch';
+}
+
+/**
+ * Shortest rotation taking unit vector `from` to `to`. For opposite vectors
+ * any half turn works; turn about the vertical when possible so a part that
+ * stands upright stays upright (setFromUnitVectors picks an arbitrary axis).
+ */
+function turnBetween(from: Vector3, to: Vector3): Quaternion {
+  const q = new Quaternion();
+  if (from.dot(to) > -1 + 1e-6) return q.setFromUnitVectors(from, to);
+  for (const pref of [new Vector3(0, 1, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1)]) {
+    const axis = pref.sub(from.clone().multiplyScalar(pref.dot(from)));
+    if (axis.lengthSq() > 1e-6) return q.setFromAxisAngle(axis.normalize(), Math.PI);
+  }
+  return q;
+}
+
+/**
  * Where the moving part goes so that `refM` (on it) meets `refF` (on the
  * fixed part).
  *
@@ -60,8 +86,10 @@ export function mateTypesFor(a: MateKind, b: MateKind): MateType[] {
  *   lining up the tops of two boards.
  *   For both, the moving part is first turned (about the picked point) if the
  *   faces aren't parallel, then slid along the normal. Sideways it stays put —
- *   unless `centre` is on, or the faces would not overlap at all (then it
- *   slides the shortest way until they do, so "touch" really touches).
+ *   unless `centre` is on, or (touch only) the faces would not overlap at
+ *   all: then it slides the shortest way until they do, so "touch" really
+ *   touches. Flush faces are often side by side (a leg's outside flush with
+ *   a rail's end), so flush never slides sideways.
  * * Point to point: the moving point lands on the fixed point.
  * * Point and face: the point lands in the face's plane (slides along the
  *   face's normal only).
@@ -76,7 +104,7 @@ export function solveMate(moving: Transform, refM: MateRef, refF: MateRef, opts:
     const want = v(refF.normal).normalize();
     if (opts.type === 'touch') want.negate();
     if (nM.dot(want) < 1 - 1e-6) {
-      q.setFromUnitVectors(nM, want);
+      q.copy(turnBetween(nM, want));
       turned = (nM.angleTo(want) * 180) / Math.PI;
     }
   }
@@ -94,7 +122,7 @@ export function solveMate(moving: Transform, refM: MateRef, refF: MateRef, opts:
       const inPlane = v(refF.faceCenter).sub(cM);
       inPlane.sub(nF.clone().multiplyScalar(inPlane.dot(nF)));
       shift.add(inPlane);
-    } else if (refM.quad && refF.quad && refF.quad.length === 4) {
+    } else if (opts.type === 'touch' && refM.quad && refF.quad && refF.quad.length === 4) {
       // make sure the faces overlap: per in-plane direction of the fixed face,
       // slide the moving face's extent the shortest way into contact
       const f0 = v(refF.quad[0]);

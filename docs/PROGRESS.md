@@ -334,3 +334,25 @@ SolidWorks mates — face to face, or point to point (coincident).
   turned 90° and stood on the board (y 38..338, z within the board); Points:
   block's bottom-edge midpoint → board's corner, landed exactly; toast shows
   the turn; undo works per mate.
+
+### Follow-up — 2026-12-01 (morning) — mate fixes
+
+**Report**: post stood on a rail; mating the post's left face Flush with the
+rail's outside end face put it in the wrong place. Also the picked face was
+hard to see (whole part tinted, face only a faint overlay).
+
+* **Cause**: the "slide into overlap" rule (added for Touch) also ran for
+  Flush. The post's face (y 38..638) and the rail end (y 0..38) only share an
+  edge, so the solver slid the post down into the rail. Flush now never
+  slides sideways.
+* **Also**: Touch on faces that point the same way meant a 180° turn about an
+  arbitrary axis. Now the second face pick pre-selects Flush or Touch,
+  whichever needs no half turn, and a half turn goes about the vertical
+  (upright parts stay upright).
+* **Visibility**: solid face patch + thick outline + normal arrow, faint
+  see-through pass; hover preview of the face a tap would pick (mouse);
+  lighter part tint while mating.
+* **Tests**: 3 new in `mate.test.ts` (flush beside without sinking, type
+  suggestion, upright half turn). 67 pass. **Browser**: rail + post → post's
+  −x face to rail end: Flush auto-selected, post landed at x −400..−362,
+  y 38..638 (flush, still on the rail).
