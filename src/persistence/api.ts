@@ -99,3 +99,8 @@ export async function loadSettings(): Promise<UserSettings> {
 export async function saveSettings(settings: UserSettings): Promise<void> {
   await api('/api/settings', { method: 'PUT', body: JSON.stringify({ settings }) });
 }
+
+/** Delete the account and everything stored for it (projects, settings, sessions). */
+export async function deleteAccount(): Promise<void> {
+  await api('/api/account', { method: 'DELETE' });
+}

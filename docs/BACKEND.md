@@ -47,6 +47,7 @@ settings ≤ 64 KB. The CI deploy applies new migrations before deploying.
 | DELETE | `/api/projects/:id` | delete |
 | GET | `/api/settings` | your settings (`{ settings: { fasteners } }`; empty if none saved) |
 | PUT | `/api/settings` | replace them (`{ settings }`, validated) |
+| DELETE | `/api/account` | delete the account: user, projects, settings, sessions; clears the cookie (Session 26) |
 
 * Uploaded projects are validated with the **same schema and integrity
   checks as file imports** (`src/model/projectSchema.ts`, shared by app and
@@ -115,6 +116,25 @@ production.
   Projects saved there by earlier versions are not migrated (the user chose
   not to keep them, Session 18 follow-up); the IndexedDB code and Dexie are
   gone.
+
+## 6b. Privacy policy and terms
+
+Static pages in `public/` — `privacy.html`, `terms.html`, `legal.css` — no
+script, so Google's OAuth app verification (branding: home page, privacy
+policy and terms links) and people without JavaScript can read them.
+Addresses: https://woodze.dadonlabs.com/privacy and `/terms` (Workers Assets
+serves `privacy.html` at `/privacy` and redirects `/privacy.html` there; the
+dev server gets the same through a small plugin in `vite.config.ts`). Linked
+from both home screens' footer, the sign-in card, and `index.html`'s
+`<noscript>`. Operator named only as "Woodze", contact
+woodze@dadonlabs.com, Israeli law (user's choices, Session 26).
+
+The privacy policy states facts about the code; keep them true when changing
+it: what is stored (§2 above), the cookies, no browser storage except the
+sign-in hand-over, no analytics, Cloudflare + Google as the only processors,
+in-app account deletion (`DELETE /api/account`, account menu), sessions 30
+days, logs kept days, D1 backups up to 30 days. It also carries Google's
+required Limited Use statement.
 
 ## 7. Deploying
 

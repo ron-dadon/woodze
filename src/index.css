@@ -2192,3 +2192,16 @@ select {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* privacy / terms links under the projects pages (public/privacy.html, terms.html) */
+.pp-legal {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+.pp-legal a,
+.signin-card a {
+  color: inherit;
+}

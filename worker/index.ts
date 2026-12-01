@@ -2,6 +2,7 @@
  * Woodze API Worker (docs/BACKEND.md). Static files are served by Workers
  * Assets; only /api/* reaches this code (wrangler.jsonc: run_worker_first).
  */
+import { handleAccount } from './account';
 import { currentUser, handleAuth } from './auth';
 import { error } from './http';
 import { handleProjects } from './projects';
@@ -21,6 +22,11 @@ export default {
         const user = await currentUser(req, env);
         if (!user) return error(401, 'Sign in to keep settings.');
         return await handleSettings(req, env, url, user);
+      }
+      if (url.pathname === '/api/account') {
+        const user = await currentUser(req, env);
+        if (!user) return error(401, 'Not signed in.');
+        return await handleAccount(req, env, url, user);
       }
       return error(404, 'Not found');
     } catch (e) {

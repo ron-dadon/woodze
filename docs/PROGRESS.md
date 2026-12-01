@@ -709,3 +709,27 @@ it never showed there.
 Fix: `base: '/'`. Checked with `vite preview` (Worker + built assets):
 `/p/abc` now references `/assets/index-….js`, which answers 200
 `text/javascript`.
+
+## Session 26 — privacy policy, terms, account deletion
+
+Request: privacy policy and terms pages to fill Google's OAuth branding
+(moving the app out of Testing).
+
+* `public/privacy.html`, `public/terms.html` (+ `legal.css`): static pages at
+  `/privacy` and `/terms`, written from what the code actually does
+  (BACKEND §6b). Terms add a "check before you cut" woodworking-safety
+  disclaimer, as-is / liability limits, Israeli law. Operator "Woodze",
+  contact woodze@dadonlabs.com (user's answers).
+* **Delete account** (account menu → confirm): `DELETE /api/account`
+  (`worker/account.ts`) removes user, projects, settings and sessions in one
+  batch, clears the cookie. Google's user-data policy expects a way to
+  delete; the policy promises it. 3 Worker tests.
+* Links: footer on both home screens, a line under the sign-in card,
+  `<noscript>` text + meta description in `index.html` (Google's check reads
+  the home page without running scripts).
+* Project delete prompt no longer says "from this browser".
+
+Checked: `vite preview` (Worker + built assets) serves `/privacy`, `/terms`
+200 and redirects `/privacy.html` → `/privacy`; dev server too; pages at
+desktop width; footer and the account-delete confirm in the app (cancelled,
+local dev account kept).

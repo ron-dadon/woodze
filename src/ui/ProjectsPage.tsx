@@ -1,7 +1,7 @@
 /** Projects home (design "5 · Projects"): saved-in-this-browser projects, import, export. */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
-import { listCloudProjects, type ProjectSummary } from '../persistence/api';
+import { deleteAccount, listCloudProjects, type ProjectSummary } from '../persistence/api';
 import { beginSignIn, signOutAndReload } from '../persistence/autosave';
 import { Icon, Logo } from './Icon';
 import { FilePickButton, Segmented, TextInput } from './controls';
@@ -82,7 +82,7 @@ function ProjectCard({ row, current, onChange }: { row: ProjectSummary; current:
                 className="danger"
                 onClick={async () => {
                   setMenu(false);
-                  if (confirm(`Delete “${row.name}” from this browser? This cannot be undone.`)) {
+                  if (confirm(`Delete “${row.name}”? This cannot be undone.`)) {
                     await removeProject(row.id);
                     onChange();
                   }
@@ -158,9 +158,41 @@ function AccountMenu() {
           <button role="menuitem" onClick={() => void signOutAndReload()} data-testid="signout">
             <Icon name="back" /> Sign out
           </button>
+          <div className="menu-sep" />
+          <button role="menuitem" className="danger" onClick={() => void confirmDeleteAccount(user.email)} data-testid="delete-account">
+            <Icon name="trash" /> Delete account…
+          </button>
         </div>
       )}
     </div>
+  );
+}
+
+/** Permanently delete the account and all its projects (privacy policy, "Your choices"). */
+async function confirmDeleteAccount(email: string) {
+  const ok = confirm(
+    `Delete the Woodze account ${email}?\n\nAll your projects and saved fasteners are deleted from Woodze for good. Export any project you want to keep first.\n\nThis cannot be undone.`,
+  );
+  if (!ok) return;
+  try {
+    await deleteAccount();
+  } catch (e) {
+    useStore.getState().toast(`Couldn’t delete the account: ${(e as Error).message}`, 'error');
+    return;
+  }
+  window.location.assign('/');
+}
+
+/** Privacy policy and terms (static pages in public/), linked from every home screen. */
+function LegalFooter() {
+  return (
+    <footer className="pp-legal soft small">
+      <a href="/privacy">Privacy policy</a>
+      <span aria-hidden="true">·</span>
+      <a href="/terms">Terms of use</a>
+      <span aria-hidden="true">·</span>
+      <a href="mailto:woodze@dadonlabs.com">woodze@dadonlabs.com</a>
+    </footer>
   );
 }
 
@@ -207,6 +239,9 @@ function SignedOutHome() {
         <div className="col grow">
           <h1 className="page-title">Keep your projects</h1>
           <p className="soft">Sign in with Google to save projects to your account and open them on any device. Edits are saved as you go.</p>
+          <p className="soft small">
+            By signing in you agree to the <a href="/terms">terms of use</a>; the <a href="/privacy">privacy policy</a> says what is stored and why.
+          </p>
         </div>
         <SignInButtons big />
       </section>
@@ -247,6 +282,7 @@ function SignedOutHome() {
           </button>
         </div>
       </section>
+      <LegalFooter />
     </div>
   );
 }
@@ -326,6 +362,7 @@ function CloudProjects() {
           ))}
         </div>
       </section>
+      <LegalFooter />
     </div>
   );
 }

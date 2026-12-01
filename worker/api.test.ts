@@ -213,3 +213,38 @@ describe('settings', () => {
     expect((await putSettings(a, { fasteners: [fastener] }, 'https://evil.example')).status).toBe(403);
   });
 });
+
+describe('account', () => {
+  const put = (cookie: string, id = 'prj_1') => call(`/api/projects/${id}`, { method: 'PUT', cookie, body: JSON.stringify({ project: project(id) }) });
+
+  it('needs a session', async () => {
+    expect((await call('/api/account', { method: 'DELETE' })).status).toBe(401);
+  });
+
+  it('refuses cross-site deletes', async () => {
+    const a = await devLogin();
+    expect((await call('/api/account', { method: 'DELETE', cookie: a, origin: 'https://evil.example' })).status).toBe(403);
+    expect((await call('/api/account', { method: 'DELETE', cookie: a, origin: null })).status).toBe(403);
+    expect((await call('/api/auth/me', { cookie: a })).status).toBe(200);
+  });
+
+  it('deletes the user with their projects, settings and sessions; others untouched', async () => {
+    const a = await devLogin('a@example.com');
+    const b = await devLogin('b@example.com');
+    expect((await put(a)).status).toBe(200);
+    expect((await put(b)).status).toBe(200);
+    await call('/api/settings', { method: 'PUT', cookie: a, body: JSON.stringify({ settings: { fasteners: [] } }) });
+
+    const res = await call('/api/account', { method: 'DELETE', cookie: a });
+    expect(res.status).toBe(200);
+    expect(setCookie(res, 'woodze_session')).toBe('woodze_session=');
+
+    const me = await (await call('/api/auth/me', { cookie: a })).json<{ user: unknown }>();
+    expect(me.user).toBeNull();
+    const left = async (sql: string) => (await env.DB.prepare(sql).bind('dev:a@example.com').first<{ n: number }>())!.n;
+    expect(await left('SELECT COUNT(*) AS n FROM users WHERE google_sub = ?')).toBe(0);
+    for (const t of ['projects', 'user_settings', 'sessions'])
+      expect(await left(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id NOT IN (SELECT id FROM users) OR user_id IN (SELECT id FROM users WHERE google_sub = ?)`)).toBe(0);
+    expect((await call('/api/projects/prj_1', { cookie: b })).status).toBe(200);
+  });
+});

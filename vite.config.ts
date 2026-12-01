@@ -1,13 +1,26 @@
 import react from '@vitejs/plugin-react'
 import { cloudflare } from '@cloudflare/vite-plugin'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type Plugin } from 'vitest/config'
+
+/** /privacy and /terms are static pages in public/. Cloudflare serves
+ *  public/privacy.html at /privacy by itself; the dev server needs this. */
+const legalPages = (): Plugin => ({
+  name: 'woodze-legal-pages',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const path = req.url?.split('?')[0]
+      if (path === '/privacy' || path === '/terms') req.url = `${path}.html`
+      next()
+    })
+  },
+})
 
 // https://vite.dev/config/
 export default defineConfig({
   // the Cloudflare plugin runs the API Worker (worker/) inside Vite's dev
   // server and builds it alongside the app (docs/BACKEND.md); not under Vitest,
   // where the worker tests have their own project (worker/vitest.config.ts)
-  plugins: [react(), ...(process.env.VITEST ? [] : [cloudflare()])],
+  plugins: [legalPages(), react(), ...(process.env.VITEST ? [] : [cloudflare()])],
   // absolute: deep links like /p/<id> must still load /assets/*
   base: '/',
   build: {
