@@ -336,7 +336,7 @@ function SelectionToolbar() {
       <button aria-label="Rotate 90°" title="Rotate 90° (R)" onClick={() => rotateSelection(1, 1)}>
         <Icon name="rotate" />
       </button>
-      <button aria-label="Duplicate" title="Duplicate (Ctrl+D)" onClick={duplicateSelection} data-testid="duplicate">
+      <button aria-label="Duplicate" title="Duplicate (Ctrl+D)" onClick={() => duplicateSelection()} data-testid="duplicate">
         <Icon name="copy" />
       </button>
       {selection.length > 1 && (

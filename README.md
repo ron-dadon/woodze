@@ -33,7 +33,7 @@ files. Tablet & touch friendly.
 * Undo / redo for everything.
 
 Shortcuts (keyboard optional): `Ctrl/Cmd+Z` undo, `Ctrl+Shift+Z` / `Ctrl+Y` redo,
-`Ctrl+D` duplicate, `Ctrl+A` select all, `Del` delete, `R` rotate (Shift+R about X),
+`Ctrl+D` duplicate (`Ctrl+Shift+D` duplicate unique: copied components become new components), `Ctrl+A` select all, `Del` delete, `R` rotate (Shift+R about X),
 `J` join, `M` mate, `N` new part, `Enter` edit component, `Esc` cancel / back.
 
 UI design: based on the "Kerf" design canvas (warm workshop chrome, orange =

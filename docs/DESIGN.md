@@ -66,6 +66,15 @@ PartRef  { path: instanceId[] }                                        // path f
 * **Edit component**: entering a component instance makes it the *edit
   context*; selection, dragging and joining operate on its children, everything
   else is dimmed. Changes go to the shared definition.
+* **Duplicate** (Ctrl+D) of a component adds another instance of the *same*
+  definition: edits apply to every copy. (A plain part is copied as a new
+  `PartDef`, so duplicated parts are always independent.)
+* **Duplicate unique** (Ctrl+Shift+D) and **Make this copy unique** give the
+  instance a deep copy of its definition (`copyDefinitionDeep`): the
+  component and every component / part inside it get new ids, named
+  "Shelf 2", "Shelf 3"… for components. Sharing *inside* the copy is kept
+  (a stool's four identical legs stay one leg component in the copy), and
+  instance ids are kept so joint paths inside stay valid. Session 10.
 
 ## 4. Geometry pipeline
 

@@ -224,6 +224,62 @@ export function duplicateInstances(
   return { project: p, newIds: [...map.values()] };
 }
 
+/** "Name 2", "Name 3"… — the first name no component uses yet. */
+function nextComponentName(p: Project, name: string): string {
+  const base = name.replace(/\s+\d+$/, '');
+  const used = new Set(Object.values(p.definitions).map((d) => d.name));
+  for (let n = 2; ; n++) if (!used.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+
+/**
+ * Deep copy of a component definition (docs/DESIGN.md §3 "Make unique"): the
+ * component and every component / part inside it get new definitions, so
+ * editing the copy never changes the original. Sharing *inside* the copy is
+ * kept (a stool's four identical legs stay one leg component in the copy).
+ * Instance ids are kept, so joint paths inside stay valid.
+ */
+function copyDefinitionDeep(p: Project, defId: string, copies = new Map<string, string>()): string {
+  const done = copies.get(defId);
+  if (done) return done;
+  const def = p.definitions[defId];
+  if (!def) return defId;
+  if (def.kind === 'part') {
+    const c: PartDef = { ...clone(def), id: newId('part') };
+    p.definitions[c.id] = c;
+    copies.set(defId, c.id);
+    return c.id;
+  }
+  const c: AssemblyDef = { ...clone(def), id: newId('cmp'), name: def.isComponent ? nextComponentName(p, def.name) : def.name };
+  copies.set(defId, c.id);
+  p.definitions[c.id] = c;
+  c.children = c.children.map((ch) => ({ ...ch, defId: copyDefinitionDeep(p, ch.defId, copies) }));
+  return c.id;
+}
+
+/**
+ * Make instances independent of every other copy: each gets its own deep copy
+ * of its definition. Plain parts are already unique per instance.
+ */
+export function makeInstancesUnique(project: Project, assemblyId: string, ids: string[]): Project {
+  return editAssembly(project, assemblyId, (asm, p) => {
+    for (const inst of asm.children) {
+      if (!ids.includes(inst.id) || p.definitions[inst.defId]?.kind !== 'assembly') continue;
+      inst.defId = copyDefinitionDeep(p, inst.defId);
+    }
+  });
+}
+
+/** Duplicate, then make the new copies unique (a new component, not another copy of the same one). */
+export function duplicateInstancesUnique(
+  project: Project,
+  assemblyId: string,
+  ids: string[],
+  offset: Vec3,
+): { project: Project; newIds: string[] } {
+  const r = duplicateInstances(project, assemblyId, ids, offset);
+  return { project: makeInstancesUnique(r.project, assemblyId, r.newIds), newIds: r.newIds };
+}
+
 export function addJoint(
   project: Project,
   assemblyId: string,

@@ -374,3 +374,24 @@ hard to see (whole part tinted, face only a faint overlay).
   partly-covered third not); right→left over the tip of the third → 1; plain
   drag in Select still orbits (camera moved, nothing picked); Shift-drag shows
   the solid "Fully inside" box and picked 2.
+
+## Session 10 — 2026-12-01 (morning) — duplicate unique
+
+**Request**: duplicating a component links the copy (edits change all —
+wanted), but also want a "duplicate unique" that makes a new, independent
+component.
+
+* `project.ts`: `copyDefinitionDeep`, `makeInstancesUnique`,
+  `duplicateInstancesUnique`, `nextComponentName` ("Shelf 2"). Deep copy so
+  editing a part *inside* the copy can't reach the original; internal sharing
+  kept.
+* UI: component inspector shows Duplicate / Duplicate unique, plus "Make this
+  copy unique" when the component is used more than once; multi-select panel
+  gets Duplicate unique when a component is selected; Ctrl+Shift+D; toasts.
+  Fixed `onClick={duplicateSelection}` call sites (the click event would now
+  be read as `unique`).
+* **Tests**: `unique.test.ts` (3: linked vs unique, deep edit isolation with
+  nested shared legs, make unique in place). 75 pass.
+* **Browser**: Shelf → Duplicate → Duplicate unique: defs Shelf, Shelf,
+  Shelf 2; shortening Shelf 2's boards to 300 left both Shelfs at 600; Make
+  this copy unique on the linked copy → "Shelf 3"; undo restores the link.

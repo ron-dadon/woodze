@@ -13,6 +13,8 @@ import {
   deleteComponentDef,
   deleteInstances,
   duplicateInstances,
+  duplicateInstancesUnique,
+  makeInstancesUnique,
   explodeInstance,
   insertComponent,
   makeComponent,
@@ -83,7 +85,12 @@ export function deleteSelection() {
   s.commit(deleteInstances(s.project, getContextAssemblyId(), s.selection), []);
 }
 
-export function duplicateSelection() {
+/**
+ * Copy the selection next to itself. A copied component is another copy of
+ * the same component (edits apply to both) unless `unique`: then the copy is
+ * a new component of its own ("Stool 2").
+ */
+export function duplicateSelection(unique = false) {
   const s = st();
   if (!s.selection.length) return;
   const asmId = getContextAssemblyId();
@@ -93,8 +100,24 @@ export function duplicateSelection() {
       .map(leafAABB),
   );
   const dz = bb ? Math.ceil((bb.max[2] - bb.min[2] + 50) / 10) * 10 : 100;
-  const r = duplicateInstances(s.project, asmId, s.selection, [0, 0, dz]);
+  const r = (unique ? duplicateInstancesUnique : duplicateInstances)(s.project, asmId, s.selection, [0, 0, dz]);
   s.commit(r.project, r.newIds);
+  if (unique && selectionHasComponent()) s.toast('Duplicated as a new component — editing it won’t change the original.');
+}
+
+/** Does the selection include a component (something "make unique" applies to)? */
+export function selectionHasComponent(): boolean {
+  const s = st();
+  const asm = getAssembly(s.project, getContextAssemblyId());
+  return asm.children.some((c) => s.selection.includes(c.id) && s.project.definitions[c.defId]?.kind === 'assembly');
+}
+
+/** Detach the selected components from their other copies (each becomes a new component). */
+export function makeSelectionUnique() {
+  const s = st();
+  if (!selectionHasComponent()) return;
+  s.commit(makeInstancesUnique(s.project, getContextAssemblyId(), s.selection), s.selection);
+  s.toast('Now a separate component — editing it won’t change the other copies.');
 }
 
 export function rotateSelection(axis: 0 | 1 | 2, dir: 1 | -1) {

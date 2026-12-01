@@ -20,6 +20,8 @@ import {
   deleteJoint,
   deleteSelection,
   duplicateSelection,
+  makeSelectionUnique,
+  selectionHasComponent,
   explodeSelection,
   joinWith,
   makeComponentFromSelection,
@@ -141,6 +143,7 @@ function SingleInspector({ id }: { id: string }) {
   if (!inst) return null;
   const def = project.definitions[inst.defId];
   if (!def) return null;
+  const copies = countUsages(project, def.id);
   const units = project.units;
   const p = () => useStore.getState().project;
   const setPos = (axis: number, v: number) => {
@@ -214,7 +217,11 @@ function SingleInspector({ id }: { id: string }) {
           </section>
         ) : (
           <section className="panel-section">
-            <p className="hint">Changes inside a component apply to every copy of it.</p>
+            <p className="hint">
+              {copies > 1
+                ? `Used ${copies} times in this project — changes inside apply to every copy.`
+                : 'Changes inside a component apply to every copy of it.'}
+            </p>
             <div className="two-col">
               <button className="btn" onClick={() => enterComponent(id)} data-testid="edit-component">
                 <Icon name="enter" /> Edit
@@ -223,6 +230,19 @@ function SingleInspector({ id }: { id: string }) {
                 <Icon name="explode" /> Explode
               </button>
             </div>
+            <div className="two-col">
+              <button className="btn" onClick={() => duplicateSelection()} title="Another copy of this component (edits apply to both)" data-testid="duplicate-linked">
+                <Icon name="copy" /> Duplicate
+              </button>
+              <button className="btn" onClick={() => duplicateSelection(true)} title="A new component of its own (Ctrl+Shift+D)" data-testid="duplicate-unique">
+                <Icon name="copy" /> Duplicate unique
+              </button>
+            </div>
+            {copies > 1 && (
+              <button className="btn" onClick={makeSelectionUnique} data-testid="make-unique">
+                <Icon name="component" /> Make this copy unique
+              </button>
+            )}
           </section>
         )}
         <section className="panel-section">
@@ -272,6 +292,9 @@ function SingleInspector({ id }: { id: string }) {
 }
 
 function MultiInspector({ count }: { count: number }) {
+  useStore((s) => s.selection);
+  useStore((s) => s.project);
+  const hasComponent = selectionHasComponent();
   return (
     <>
       <div className="panel-head">
@@ -291,9 +314,14 @@ function MultiInspector({ count }: { count: number }) {
           <button className="btn" onClick={selectConnected}>
             <Icon name="connected" /> Select connected
           </button>
-          <button className="btn" onClick={duplicateSelection}>
+          <button className="btn" onClick={() => duplicateSelection()}>
             <Icon name="copy" /> Duplicate
           </button>
+          {hasComponent && (
+            <button className="btn" onClick={() => duplicateSelection(true)} title="Copied components become new components of their own (Ctrl+Shift+D)">
+              <Icon name="copy" /> Duplicate unique
+            </button>
+          )}
           <button className="btn danger" onClick={deleteSelection}>
             <Icon name="trash" /> Delete
           </button>

@@ -44,7 +44,7 @@ export function useShortcuts() {
         } else if (e.key === 'Enter') applyMate();
       } else if (mod && k === 'd') {
         e.preventDefault();
-        duplicateSelection();
+        duplicateSelection(e.shiftKey); // Ctrl+Shift+D: duplicate unique
       } else if (mod && k === 'a') {
         e.preventDefault();
         selectAll();
