@@ -97,7 +97,13 @@ production.
   not to keep them, Session 18 follow-up); the IndexedDB code and Dexie are
   gone.
 
-## 7. Deploying (later)
+## 7. Deploying
+
+**Live** (Session 19): https://woodze.rondadon1-6c5.workers.dev — D1
+`woodze` (`c4b60c16-…`, region EEUR), Google secrets set on the Worker.
+Update with `npm run deploy` (builds, then uploads app + Worker).
+
+First-time setup, for reference:
 
 ```bash
 npx wrangler d1 create woodze          # put the id into wrangler.jsonc
@@ -108,4 +114,7 @@ npm run deploy
 ```
 
 The production Google OAuth client needs the redirect URI
-`https://<your domain>/api/auth/google/callback`.
+`https://woodze.rondadon1-6c5.workers.dev/api/auth/google/callback`
+(note the account subdomain is `rondadon1-6c5`, not the `rondadon1` the
+dashboard shows). `wrangler.jsonc` sets `workers_dev: true` so the deploy
+enables that address; a brand-new workers.dev name took ~40 s to resolve.

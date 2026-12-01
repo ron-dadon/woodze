@@ -6,6 +6,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  // public address: https://woodze.<account subdomain>.workers.dev
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     // single-page app: unknown paths serve index.html; /api/* always reaches the Worker
     "not_found_handling": "single-page-application",
@@ -15,9 +18,9 @@
     {
       "binding": "DB",
       "database_name": "woodze",
-      // local development and tests don't need a real id; for production run
-      // `npx wrangler d1 create woodze` and paste the id it prints here
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // production database (created with `wrangler d1 create woodze`);
+      // local dev and tests use a local copy under .wrangler/, never this one
+      "database_id": "c4b60c16-a72f-46bd-80b2-015d44979d64",
       "migrations_dir": "migrations"
     }
   ],

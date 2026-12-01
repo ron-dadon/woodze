@@ -588,3 +588,17 @@ git-ignored) and signed in with Google locally: works end to end.
 The user doesn't need projects from the IndexedDB era. Removed
 `persistence/legacy.ts` (+ tests), the "Move to my account" banner, and the
 `dexie` / `fake-indexeddb` packages. Old `.woodler.json` *files* still import.
+
+## Session 19 — 2026-12-01 — deployed to Cloudflare
+
+* User logged Wrangler in and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+  as Worker secrets themselves.
+* Created D1 `woodze` (id in `wrangler.jsonc`), applied `0001_init.sql`
+  remotely, `npm run deploy`. First deploy uploaded but couldn't publish (no
+  workers.dev subdomain yet); after the user's subdomain existed, added
+  `workers_dev: true` (+ `preview_urls: false`) and redeployed.
+* Live: https://woodze.rondadon1-6c5.workers.dev. Checked with curl: app +
+  SPA deep links 200, `/api/auth/me` → google true / devLogin false, dev
+  sign-in 404, projects 401 signed out, Google redirect uses the live
+  callback URL. Remaining: the production OAuth client must list that
+  callback URL; then sign in on the live site.
