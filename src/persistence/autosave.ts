@@ -9,7 +9,8 @@
  *   export / import asks first.
  */
 import { useStore } from '../store/useStore';
-import { devSignIn, getAuth, listCloudProjects, loadCloudProject, saveCloudProject, signInWithGoogle, signOut } from './api';
+import { devSignIn, getAuth, listCloudProjects, loadCloudProject, loadSettings, saveCloudProject, saveSettings, signInWithGoogle, signOut } from './api';
+import type { CatalogFastener } from '../model/fasteners';
 import { validateProject } from '../model/projectSchema';
 import { createProject } from '../model/project';
 import { buildExampleProject } from '../model/example';
@@ -70,6 +71,11 @@ async function start(): Promise<void> {
   }
 
   const route = parsePath(window.location.pathname);
+  if (auth.user)
+    // account settings (custom fasteners) load alongside; a failure only loses them for now
+    void loadSettings()
+      .then((st) => useStore.setState({ customFasteners: st.fasteners }))
+      .catch((e) => console.error(e));
   if (auth.user) {
     try {
       const carried = takeCarried();
@@ -231,4 +237,20 @@ export async function signOutAndReload() {
     return;
   }
   window.location.assign('/');
+}
+
+/**
+ * Replace the user's custom fasteners: saved to the account when signed in
+ * (kept for this session either way).
+ */
+export async function setCustomFasteners(list: CatalogFastener[]): Promise<void> {
+  const before = useStore.getState().customFasteners;
+  useStore.setState({ customFasteners: list });
+  if (!signedIn()) return;
+  try {
+    await saveSettings({ fasteners: list.map((f) => ({ ...f, custom: true as const })) });
+  } catch (e) {
+    useStore.setState({ customFasteners: before });
+    useStore.getState().toast(`Couldn’t save your fastener: ${(e as Error).message}`, 'error');
+  }
 }

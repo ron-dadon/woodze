@@ -1,3 +1,4 @@
+import type { CatalogFastener } from '../model/fasteners';
 import type { JoinMemory } from '../model/joinMemory';
 /**
  * Application store (zustand). Holds the immutable project snapshot, undo/redo
@@ -98,6 +99,8 @@ interface State {
   projection: Projection;
   /** last applied join's method + changed settings (this session only): the next join starts from it */
   joinMemory: JoinMemory | null;
+  /** the user's own fastener library entries (account settings; signed out: this session) */
+  customFasteners: CatalogFastener[];
   toasts: Toast[];
   /** bumps when the camera should frame the scene */
   frameRequest: number;
@@ -141,6 +144,7 @@ export const useStore = create<State>((set, get) => ({
   view: 'iso',
   projection: 'perspective',
   joinMemory: null,
+  customFasteners: [],
   toasts: [],
   frameRequest: 0,
 

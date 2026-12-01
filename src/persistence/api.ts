@@ -3,6 +3,7 @@
  * session cookie goes along automatically.
  */
 import type { Project } from '../model/types';
+import type { UserSettings } from '../model/fasteners';
 
 export interface User {
   id: string;
@@ -89,4 +90,12 @@ export async function saveCloudProject(p: Project, thumb?: string): Promise<void
 
 export async function deleteCloudProject(id: string): Promise<void> {
   await api(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function loadSettings(): Promise<UserSettings> {
+  return (await api<{ settings: UserSettings }>('/api/settings')).settings;
+}
+
+export async function saveSettings(settings: UserSettings): Promise<void> {
+  await api('/api/settings', { method: 'PUT', body: JSON.stringify({ settings }) });
 }

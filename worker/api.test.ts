@@ -184,3 +184,32 @@ describe('projects', () => {
     expect(none.status).toBe(403);
   });
 });
+
+describe('settings', () => {
+  const fastener = { id: 'my:1', type: 'screw', name: 'Spax 4 × 45', diameter: 4, length: 45, custom: true };
+  const putSettings = (cookie: string, settings: unknown, origin?: string | null) =>
+    call('/api/settings', { method: 'PUT', cookie, origin, body: JSON.stringify({ settings }) });
+
+  it('needs a session', async () => {
+    expect((await call('/api/settings')).status).toBe(401);
+  });
+
+  it('starts empty, saves custom fasteners, keeps them per user', async () => {
+    const a = await devLogin('a@example.com');
+    const b = await devLogin('b@example.com');
+    const empty = await (await call('/api/settings', { cookie: a })).json<{ settings: { fasteners: unknown[] } }>();
+    expect(empty.settings.fasteners).toEqual([]);
+    expect((await putSettings(a, { fasteners: [fastener] })).status).toBe(200);
+    const got = await (await call('/api/settings', { cookie: a })).json<{ settings: { fasteners: unknown[] } }>();
+    expect(got.settings.fasteners).toEqual([fastener]);
+    const other = await (await call('/api/settings', { cookie: b })).json<{ settings: { fasteners: unknown[] } }>();
+    expect(other.settings.fasteners).toEqual([]);
+  });
+
+  it('validates, and refuses cross-site writes', async () => {
+    const a = await devLogin();
+    expect((await putSettings(a, { fasteners: [{ ...fastener, diameter: -1 }] })).status).toBe(400);
+    expect((await putSettings(a, { fasteners: [{ ...fastener, type: 'rivet' }] })).status).toBe(400);
+    expect((await putSettings(a, { fasteners: [fastener] }, 'https://evil.example')).status).toBe(403);
+  });
+});

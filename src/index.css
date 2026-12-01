@@ -2170,3 +2170,14 @@ select {
     padding: 18px;
   }
 }
+
+/* fastener library picker (join panel) */
+.fastener-pick {
+  margin-bottom: 12px;
+}
+.fastener-pick select {
+  width: 100%;
+}
+.fastener-pick .link-btn {
+  align-self: flex-start;
+}

@@ -34,6 +34,8 @@ import { enterComponent } from '../viewport/interaction';
 import { applyJoinRequest, candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
 import { recallParams } from '../model/joinMemory';
 import { downloadCutListPdf } from './cutlistPdf';
+import { fastenersFor, fastenerTypeFor, matchFastener, type CatalogFastener, type FastenerType } from '../model/fasteners';
+import { setCustomFasteners } from '../persistence/autosave';
 import { buildSceneData } from '../viewport/sceneData';
 import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
@@ -537,6 +539,99 @@ function contactSentence(ctx: JointContext, units: Units) {
   return `${b[0].toUpperCase()}${b.slice(1)} of ${kind(ctx.defB)} onto the ${faceWord(ctx, 'a')} of ${kind(ctx.defA)}, ${prettyLength(len, units)} of contact`;
 }
 
+/** "Wood screw 4 × 40" is clear; imperial names get their metric size too. */
+const fastenerLabel = (f: CatalogFastener) => (f.custom || f.name.includes('"') ? `${f.name} · Ø${f.diameter} × ${f.length} mm` : f.name);
+
+/**
+ * Fastener library picker (DESIGN.md "Fastener library"): picking sets the
+ * joint's diameter and length. The current size can be saved to "my
+ * fasteners" under a name, and own entries removed.
+ */
+function FastenerPicker({ type, params, onPick }: { type: FastenerType; params: JointParams; onPick: (f: CatalogFastener) => void }) {
+  const custom = useStore((s) => s.customFasteners);
+  const signedIn = useStore((s) => !!s.auth.user);
+  const list = fastenersFor(type, custom);
+  const current = matchFastener(list, params.diameter, params.length);
+  const [naming, setNaming] = useState<string | null>(null);
+  const mine = list.filter((f) => f.custom);
+  const stock = list.filter((f) => !f.custom);
+  const save = () => {
+    const name = naming?.trim();
+    if (!name || typeof params.diameter !== 'number' || typeof params.length !== 'number') return;
+    const entry: CatalogFastener = { id: `my:${Date.now().toString(36)}`, type, name, diameter: params.diameter, length: params.length, custom: true };
+    void setCustomFasteners([...custom, entry]);
+    setNaming(null);
+  };
+  return (
+    <div className="field fastener-pick">
+      <span>Fastener</span>
+      <select
+        className="text-input"
+        aria-label="Fastener from the library"
+        value={current?.id ?? ''}
+        onChange={(e) => {
+          const f = list.find((x) => x.id === e.target.value);
+          if (f) onPick(f);
+        }}
+        data-testid="fastener-pick"
+      >
+        <option value="" disabled={!!current}>
+          Custom size · Ø{String(params.diameter)} × {String(params.length)} mm
+        </option>
+        {mine.length > 0 && (
+          <optgroup label="My fasteners">
+            {mine.map((f) => (
+              <option key={f.id} value={f.id}>
+                {fastenerLabel(f)}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="Stock sizes">
+          {stock.map((f) => (
+            <option key={f.id} value={f.id}>
+              {fastenerLabel(f)}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+      {naming !== null ? (
+        <div className="row gap-8">
+          <input
+            className="text-input grow"
+            autoFocus
+            placeholder="Name, e.g. Spax 4 × 45"
+            value={naming}
+            onChange={(e) => setNaming(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') save();
+              if (e.key === 'Escape') setNaming(null);
+            }}
+            aria-label="Name for this fastener"
+            data-testid="fastener-name"
+          />
+          <button className="btn small primary" disabled={!naming.trim()} onClick={save} data-testid="fastener-save">
+            Save
+          </button>
+          <button className="btn small" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+        </div>
+      ) : current?.custom ? (
+        <button className="link-btn" onClick={() => void setCustomFasteners(custom.filter((f) => f.id !== current.id))}>
+          Remove “{current.name}” from my fasteners
+        </button>
+      ) : (
+        !current && (
+          <button className="link-btn" onClick={() => setNaming('')} data-testid="fastener-add">
+            Save this size to my fasteners{signedIn ? '' : ' (this session; sign in to keep it)'}
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
 /** plural fastener names for the spacing notes */
 const FASTENER_NOUN: Partial<Record<string, string>> = { screws: 'screws', nails: 'nails', dowels: 'dowels', pocket: 'pocket screws' };
 
@@ -791,6 +886,13 @@ function JoinPanel() {
         <section className="panel-section">
           <SectionTitle>{spec.label}</SectionTitle>
           <p className="hint">{spec.description}</p>
+          {fastenerTypeFor(join.type) && (
+            <FastenerPicker
+              type={fastenerTypeFor(join.type)!}
+              params={join.params}
+              onPick={(f) => update({ params: { ...join.params, diameter: f.diameter, length: f.length } })}
+            />
+          )}
           <div className="param-grid">
             {spec.fields
               .filter((f) => f.kind !== 'bool')

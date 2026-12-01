@@ -5,6 +5,7 @@
 import { currentUser, handleAuth } from './auth';
 import { error } from './http';
 import { handleProjects } from './projects';
+import { handleSettings } from './settings';
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -15,6 +16,11 @@ export default {
         const user = await currentUser(req, env);
         if (!user) return error(401, 'Sign in to use cloud projects.');
         return await handleProjects(req, env, url, user);
+      }
+      if (url.pathname === '/api/settings') {
+        const user = await currentUser(req, env);
+        if (!user) return error(401, 'Sign in to keep settings.');
+        return await handleSettings(req, env, url, user);
       }
       return error(404, 'Not found');
     } catch (e) {
