@@ -452,3 +452,25 @@ hardware — e.g. a third part screwed on, and its screws hit the first joint's.
   joint to 50 mm still (correctly) clashed (70 mm screws reach 32 mm into the
   middle board, 50 mm from above reach down to 26 mm); both at 50 mm → all
   warnings gone.
+
+## Session 14 — 2026-12-01 (morning) — hardware through joinery cuts
+
+**Request** (follow-up to Session 13): also flag screws / dowels running
+through joinery cuts, e.g. a screw through a mortise.
+
+* `findCutClashes` + `segmentBoxEntry` in `sceneData.ts`; leaves record which
+  joint (and which two parts) made each cut (`cutOwners`); clashes now have a
+  `kind` (`fastener` | `cut`); `JointStatus.crossed` counts other joints'
+  fasteners through a joint's cuts. Join panel, joints list and chip wording
+  updated for both kinds.
+* Decision: a fastener through a cut of the joint between the same two parts
+  is not flagged (screw through a half lap, drawbore pin, screw into a
+  housed shelf).
+* **Tests**: 4 new (mortise crossed, near miss with radius, same-parts
+  exemption, slab test). 88 pass.
+* **Browser**: leg + rail (mortise & tenon) + a block screwed to the leg at
+  the rail's height: one cut clash at (0, 500, −8); X-ray showed the red
+  screw ending in a red dot at the mortise; chip "1 fastener hits other
+  hardware or joinery"; Mortise row "Its cut is crossed by 1 fastener of
+  Screws (Block ↔ Leg)", Screws row "1 fastener hits the cut of Mortise &
+  tenon (Leg ↔ Rail)".

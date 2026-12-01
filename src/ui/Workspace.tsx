@@ -532,7 +532,7 @@ function ClashChip() {
     <div className="chip danger" data-testid="clash-chip" role="status">
       <Icon name="warn" />
       <span>
-        {n} fastener{n > 1 ? 's' : ''} {n > 1 ? 'hit' : 'hits'} other hardware — shown in red. Check the joints list.
+        {n} fastener{n > 1 ? 's' : ''} {n > 1 ? 'hit' : 'hits'} other hardware or joinery — shown in red. Check the joints list.
       </span>
     </div>
   );

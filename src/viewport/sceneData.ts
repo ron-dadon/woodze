@@ -10,6 +10,8 @@ import type { DragState } from '../store/useStore';
 
 export interface RenderLeaf {
   key: string;
+  /** for each entry of `cuts`: the joint that made it and the two parts it joins */
+  cutOwners?: { jointId: string; parts: [string, string] }[];
   /** instance path from the root */
   path: string[];
   def: PartDef;
@@ -27,12 +29,19 @@ export interface RenderFastener {
   world: Matrix4;
   /** the joint it belongs to (id within its assembly) */
   jointId: string;
+  /** leaf keys of the two parts that joint connects */
+  parts: [string, string];
   /** hits another fastener (see findFastenerClashes) */
   clash?: boolean;
 }
 
-/** Two fasteners that run into each other. */
+/**
+ * A fastener running into something: another fastener (`kind: 'fastener'`,
+ * `b` = its key) or the joinery cut of another joint (`kind: 'cut'`, e.g. a
+ * screw through someone else's mortise; `b` = the cut part's leaf key).
+ */
 export interface FastenerClash {
+  kind: 'fastener' | 'cut';
   a: string;
   b: string;
   jointA: string;
@@ -46,8 +55,10 @@ export interface JointStatus {
   assemblyId: string;
   ok: boolean;
   reason?: string;
-  /** fasteners of this joint that hit other fasteners */
+  /** fasteners of this joint that hit other fasteners or run through other joints' cuts */
   clashes: number;
+  /** other joints' fasteners running through this joint's cuts */
+  crossed: number;
 }
 
 export interface SceneData {
@@ -91,26 +102,33 @@ export function buildSceneData(project: Project, contextPath: string[], drag: Dr
   for (const { asmId, prefix, joint } of pending) {
     const ev = evaluateJoint(project, asmId, joint);
     const isContextJoint = keyOf(prefix) === ctxKey;
-    if (isContextJoint) joints.push({ joint, assemblyId: asmId, ok: ev.ok, reason: ev.ok ? undefined : ev.reason, clashes: 0 });
+    if (isContextJoint) joints.push({ joint, assemblyId: asmId, ok: ev.ok, reason: ev.ok ? undefined : ev.reason, clashes: 0, crossed: 0 });
     if (!ev.ok) continue;
     const la = byKey.get(keyOf([...prefix, ...joint.a.path]));
     const lb = byKey.get(keyOf([...prefix, ...joint.b.path]));
+    const parts: [string, string] = [keyOf([...prefix, ...joint.a.path]), keyOf([...prefix, ...joint.b.path])];
+    const own = { jointId: joint.id, parts };
     if (la) {
+      la.cutOwners = [...(la.cutOwners ?? []), ...ev.features.cutsA.map(() => own)];
       la.cuts.push(...ev.features.cutsA);
       la.adds.push(...ev.features.addsA);
       ev.features.fasteners.forEach((f, i) =>
-        fasteners.push({ key: `${keyOf(prefix)}:${joint.id}:${i}`, fastener: f, world: la.world, jointId: joint.id }),
+        fasteners.push({ key: `${keyOf(prefix)}:${joint.id}:${i}`, fastener: f, world: la.world, jointId: joint.id, parts }),
       );
     }
     if (lb) {
+      lb.cutOwners = [...(lb.cutOwners ?? []), ...ev.features.cutsB.map(() => own)];
       lb.cuts.push(...ev.features.cutsB);
       lb.adds.push(...ev.features.addsB);
     }
   }
-  const clashes = findFastenerClashes(fasteners);
-  const hit = new Set(clashes.flatMap((c) => [c.a, c.b]));
+  const clashes = [...findFastenerClashes(fasteners), ...findCutClashes(fasteners, leaves)];
+  const hit = new Set(clashes.flatMap((c) => (c.kind === 'fastener' ? [c.a, c.b] : [c.a])));
   for (const f of fasteners) if (hit.has(f.key)) f.clash = true;
-  for (const j of joints) j.clashes = fasteners.filter((f) => f.clash && f.jointId === j.joint.id).length;
+  for (const j of joints) {
+    j.clashes = fasteners.filter((f) => f.clash && f.jointId === j.joint.id).length;
+    j.crossed = new Set(clashes.filter((c) => c.kind === 'cut' && c.jointB === j.joint.id).map((c) => c.a)).size;
+  }
   return { leaves, fasteners, joints, clashes };
 }
 
@@ -141,10 +159,67 @@ export function findFastenerClashes(fasteners: RenderFastener[]): FastenerClash[
       const [pa, pb] = closestPoints(a.s, a.e, b.s, b.e);
       if (pa.distanceTo(pb) < a.r + b.r - CLASH_EPS) {
         const m = pa.add(pb).multiplyScalar(0.5);
-        out.push({ a: a.f.key, b: b.f.key, jointA: a.f.jointId, jointB: b.f.jointId, point: [m.x, m.y, m.z] });
+        out.push({ kind: 'fastener', a: a.f.key, b: b.f.key, jointA: a.f.jointId, jointB: b.f.jointId, point: [m.x, m.y, m.z] });
       }
     }
   return out;
+}
+
+/**
+ * Fasteners that pass through the joinery cut (mortise, dado, groove, rabbet,
+ * half-lap notch) of a joint between *other* parts. A fastener through a cut
+ * of the joint between its own two parts is ordinary woodworking (a screw
+ * through a half lap, a pin through a tenon, a screw into a shelf in its dado),
+ * so it isn't flagged. The rod is tested in the cut part's local frame against
+ * the cut box grown by the rod's radius (less a small tolerance).
+ */
+export function findCutClashes(fasteners: RenderFastener[], leaves: RenderLeaf[]): FastenerClash[] {
+  const out: FastenerClash[] = [];
+  const inv = new Matrix4();
+  for (const leaf of leaves) {
+    if (!leaf.cuts.length || !leaf.cutOwners) continue;
+    inv.copy(leaf.world).invert();
+    for (const f of fasteners) {
+      const s = new Vector3(...f.fastener.start).applyMatrix4(f.world).applyMatrix4(inv);
+      const e = new Vector3(...f.fastener.end).applyMatrix4(f.world).applyMatrix4(inv);
+      const grow = f.fastener.diameter / 2 - CLASH_EPS;
+      leaf.cuts.forEach((box, i) => {
+        const owner = leaf.cutOwners![i];
+        if (!owner || owner.jointId === f.jointId) return;
+        const sameParts = owner.parts.every((k) => f.parts.includes(k));
+        if (sameParts) return;
+        const t = segmentBoxEntry(s, e, box, grow);
+        if (t === null) return;
+        const p = s.clone().lerp(e, t).applyMatrix4(leaf.world);
+        out.push({ kind: 'cut', a: f.key, b: leaf.key, jointA: f.jointId, jointB: owner.jointId, point: [p.x, p.y, p.z] });
+      });
+    }
+  }
+  return out;
+}
+
+/** Where (0..1) segment s→e first enters `box` grown by `grow` on every side, or null (slab test). */
+export function segmentBoxEntry(s: Vector3, e: Vector3, box: Box3, grow: number): number | null {
+  let t0 = 0;
+  let t1 = 1;
+  const d = e.clone().sub(s);
+  for (let k = 0; k < 3; k++) {
+    const lo = box.min[k] - grow;
+    const hi = box.max[k] + grow;
+    const o = s.getComponent(k);
+    const dk = d.getComponent(k);
+    if (Math.abs(dk) < 1e-12) {
+      if (o <= lo || o >= hi) return null;
+      continue;
+    }
+    let a = (lo - o) / dk;
+    let b = (hi - o) / dk;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 >= t1) return null;
+  }
+  return t0;
 }
 
 /** Closest points between segments p1–q1 and p2–q2 (Ericson, Real-Time Collision Detection 5.1.9). */

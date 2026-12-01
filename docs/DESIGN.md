@@ -278,8 +278,18 @@ in the joints list, a live warning in the Join panel before Apply (the
 preview project is checked; only clashes involving the joint being made /
 edited are reported), and a warning toast if Apply adds clashes. Not
 blocking: the user decides (change count / inset / length, or move parts).
-Not checked yet: fasteners against joinery cuts (a screw through a mortise).
 Session 13.
+
+**Fasteners through joinery cuts** (`findCutClashes`, Session 14): each
+fastener rod is also tested against the cuts (mortise, dado / groove /
+rabbet housing, half-lap notch) of joints in every part — in that part's
+local frame, against the cut box grown by the rod's radius (slab test,
+`segmentBoxEntry`). Exempt: cuts of the fastener's own joint and of any joint
+between the *same two parts* (a screw through a half lap, a pin through a
+tenon, a screw into a shelf in its dado are normal practice). Messages:
+"N screws run into the cut of Mortise & tenon (Leg ↔ Rail)" on the screw
+joint, "Its cut is crossed by N fasteners of Screws (Block ↔ Leg)" on the
+cut joint; same red rods / dots / chip as fastener clashes.
 
 ## 7. State & undo
 

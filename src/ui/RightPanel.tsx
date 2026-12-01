@@ -76,10 +76,16 @@ function JointList({ filter }: { filter?: string }) {
     <div className="list-card">
       {joints.map((j) => {
         const ev = evaluateJoint(project, asmId, j);
-        const clashes = scene.joints.find((x) => x.joint.id === j.id)?.clashes ?? 0;
-        const hitJoints = [
-          ...new Set(scene.clashes.flatMap((c) => (c.jointA === j.id ? [c.jointB] : c.jointB === j.id ? [c.jointA] : [])).filter((id) => id !== j.id)),
+        const status = scene.joints.find((x) => x.joint.id === j.id);
+        const clashes = (status?.clashes ?? 0) + (status?.crossed ?? 0);
+        const mineHit = scene.clashes.filter((c) => c.jointA === j.id);
+        const targets = [
+          ...new Set(
+            mineHit.map((c) => (c.kind === 'cut' ? `the cut of ${jointLabel(project, asmId, c.jointB)}` : c.jointB === j.id ? 'each other' : jointLabel(project, asmId, c.jointB))),
+          ),
         ];
+        const crossers = [...new Set(scene.clashes.filter((c) => c.kind === 'cut' && c.jointB === j.id).map((c) => jointLabel(project, asmId, c.jointA)))];
+        const hitBy = [...new Set(scene.clashes.filter((c) => c.kind === 'fastener' && c.jointB === j.id && c.jointA !== j.id).map((c) => jointLabel(project, asmId, c.jointA)))];
         return (
           <div key={j.id} className={`list-row ${ev.ok && !clashes ? '' : 'broken'}`} data-testid={clashes ? 'joint-clash' : undefined}>
             <div className="grow col">
@@ -88,9 +94,14 @@ function JointList({ filter }: { filter?: string }) {
                 {pathName(project, asmId, j.a.path)} ↔ {pathName(project, asmId, j.b.path)}
               </small>
               {!ev.ok && <small className="danger-text">{ev.reason}</small>}
-              {clashes > 0 && (
+              {(status?.clashes ?? 0) > 0 && (
                 <small className="danger-text">
-                  {clashes} fastener{clashes > 1 ? 's' : ''} {clashes > 1 ? 'hit' : 'hits'} {hitJoints.length ? hitJoints.map((id) => jointLabel(project, asmId, id)).join(', ') : 'each other'}
+                  {status!.clashes} fastener{status!.clashes > 1 ? 's' : ''} {status!.clashes > 1 ? 'hit' : 'hits'} {[...targets, ...hitBy].join(', ') || 'other hardware'}
+                </small>
+              )}
+              {(status?.crossed ?? 0) > 0 && (
+                <small className="danger-text">
+                  Its cut is crossed by {status!.crossed} fastener{status!.crossed > 1 ? 's' : ''} of {crossers.join(', ')}
                 </small>
               )}
             </div>
@@ -589,7 +600,7 @@ function JoinClashWarning({ join }: { join: JoinRequest }) {
   const project = useStore((s) => s.project);
   const contextPath = useStore((s) => s.contextPath);
   const asmId = useContextAssemblyId();
-  const info = useMemo(() => {
+  const lines = useMemo(() => {
     try {
       const before = new Set(Object.values(project.definitions).flatMap((d) => (d.kind === 'assembly' ? (d as AssemblyDef).joints.map((j) => j.id) : [])));
       const preview = applyJoinRequest(project, asmId, join);
@@ -597,24 +608,43 @@ function JoinClashWarning({ join }: { join: JoinRequest }) {
       const d = buildSceneData(preview, contextPath, null);
       const hits = d.clashes.filter((c) => mine(c.jointA) || mine(c.jointB));
       if (!hits.length) return null;
-      const ownKeys = new Set(hits.flatMap((c) => [mine(c.jointA) ? c.a : null, mine(c.jointB) ? c.b : null]).filter(Boolean));
-      const others = [...new Set(hits.flatMap((c) => [c.jointA, c.jointB]).filter((id) => !mine(id)))];
-      const self = hits.some((c) => mine(c.jointA) && mine(c.jointB));
-      return { count: ownKeys.size, others: others.map((id) => jointLabel(preview, asmId, id)), self };
+      const what = JOINT_SPECS[join.type]?.label.toLowerCase().replace(' / brads', '') ?? 'fasteners';
+      const name = (id: string) => jointLabel(preview, asmId, id);
+      const out: string[] = [];
+      // this joint's fasteners running into things
+      const own = hits.filter((c) => mine(c.jointA));
+      if (own.length) {
+        const targets = [
+          ...new Set(
+            own.map((c) => (c.kind === 'cut' ? `the cut of ${name(c.jointB)}` : mine(c.jointB) ? 'each other' : `the hardware of ${name(c.jointB)}`)),
+          ),
+        ];
+        const n = new Set(own.flatMap((c) => (c.kind === 'fastener' && mine(c.jointB) ? [c.a, c.b] : [c.a]))).size;
+        out.push(`${n} ${what} ${n === 1 ? 'runs into' : 'run into'} ${targets.join(', ')}.`);
+      }
+      // this joint's cut crossed by other joints' fasteners
+      const crossed = hits.filter((c) => c.kind === 'cut' && mine(c.jointB) && !mine(c.jointA));
+      if (crossed.length) {
+        const n = new Set(crossed.map((c) => c.a)).size;
+        out.push(`Its cut runs through ${n} fastener${n > 1 ? 's' : ''} of ${[...new Set(crossed.map((c) => name(c.jointA)))].join(', ')}.`);
+      }
+      // other fasteners hitting this joint's fasteners
+      const theirs = hits.filter((c) => c.kind === 'fastener' && mine(c.jointB) && !mine(c.jointA));
+      if (theirs.length && !own.length) {
+        const n = new Set(theirs.map((c) => c.b)).size;
+        out.push(`${n} ${what} ${n === 1 ? 'runs into' : 'run into'} the hardware of ${[...new Set(theirs.map((c) => name(c.jointA)))].join(', ')}.`);
+      }
+      return out;
     } catch {
       return null;
     }
   }, [project, contextPath, asmId, join]);
-  if (!info) return null;
-  const what = JOINT_SPECS[join.type]?.label.toLowerCase().replace(' / brads', '') ?? 'fasteners';
+  if (!lines?.length) return null;
   return (
     <div className="bite bad" data-testid="join-clash">
       <Icon name="warn" size={16} stroke={2.2} />
       <span>
-        {info.count} {what} {info.count === 1 ? 'hits' : 'hit'}{' '}
-        {info.others.length ? `the hardware of ${info.others.join(', ')}` : ''}
-        {info.others.length && info.self ? ' and ' : ''}
-        {info.self ? 'each other' : ''}. Change the count, inset or length, or move the parts — shown in red in the view.
+        {lines.join(' ')} Change the count, inset or length, or move the parts — shown in red in the view.
       </span>
     </div>
   );

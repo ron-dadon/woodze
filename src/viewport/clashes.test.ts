@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
-import { buildSceneData, closestPoints } from './sceneData';
+import { Matrix4, Vector3 } from 'three';
+import { buildSceneData, closestPoints, findCutClashes, segmentBoxEntry, type RenderFastener, type RenderLeaf } from './sceneData';
 import { addJoint, addPart, createProject } from '../model/project';
 import { contextFor, JOINT_SPECS } from '../model/joints';
-import type { Project } from '../model/types';
+import type { Project, Vec3 } from '../model/types';
 
 const board = { name: '2x4', partType: 'board', length: 600, width: 89, thickness: 38, material: 'pine' } as never;
 
@@ -58,5 +58,45 @@ describe('fastener clashes', () => {
     let q = addJoint(p, p.rootId, 'screws', { path: [a] }, { path: [b] }, { ...JOINT_SPECS.screws.defaults(ctx(a)), length: 50 }).project;
     q = addJoint(q, q.rootId, 'screws', { path: [c] }, { path: [b] }, { ...JOINT_SPECS.screws.defaults(ctx(c)), length: 50 }).project;
     expect(buildSceneData(q, [], null).clashes).toEqual([]);
+  });
+});
+
+describe('fasteners through joinery cuts', () => {
+  const leaf = (key: string, cutJoint: string, parts: [string, string]): RenderLeaf => ({
+    key,
+    path: [key],
+    def: { kind: 'part', id: 'p', name: 'Leg', partType: 'board', length: 600, width: 38, thickness: 38, material: 'pine' } as never,
+    world: new Matrix4(),
+    // a mortise 40 x 20 x 10 around the origin
+    cuts: [{ min: [-20, -10, -5], max: [20, 10, 5] }],
+    adds: [],
+    target: key,
+    cutOwners: [{ jointId: cutJoint, parts }],
+  });
+  const screwAt = (x: number, jointId: string, parts: [string, string]): RenderFastener => ({
+    key: `${jointId}:${x}`,
+    fastener: { kind: 'screw', start: [x, 50, 0], end: [x, -50, 0], diameter: 4, length: 100 },
+    world: new Matrix4(),
+    jointId,
+    parts,
+  });
+
+  it('flags a screw of another joint running through a mortise', () => {
+    const c = findCutClashes([screwAt(0, 'screws1', ['shelf', 'leg'])], [leaf('leg', 'mt1', ['leg', 'rail'])]);
+    expect(c).toHaveLength(1);
+    expect(c[0]).toMatchObject({ kind: 'cut', jointA: 'screws1', jointB: 'mt1', b: 'leg' });
+    expect(c[0].point[1]).toBeCloseTo(11.9, 6); // the rod (r 2, less 0.1 tolerance) touches the top of the mortise
+  });
+  it('ignores a screw that misses the cut (radius counted)', () => {
+    expect(findCutClashes([screwAt(23, 's', ['shelf', 'leg'])], [leaf('leg', 'mt1', ['leg', 'rail'])])).toHaveLength(0);
+    expect(findCutClashes([screwAt(21.5, 's', ['shelf', 'leg'])], [leaf('leg', 'mt1', ['leg', 'rail'])])).toHaveLength(1);
+  });
+  it('allows a pin / screw through the joint between the same two parts', () => {
+    expect(findCutClashes([screwAt(0, 'pin', ['rail', 'leg'])], [leaf('leg', 'mt1', ['leg', 'rail'])])).toHaveLength(0);
+  });
+  it('segment / box entry', () => {
+    const box = { min: [0, 0, 0] as Vec3, max: [10, 10, 10] as Vec3 };
+    expect(segmentBoxEntry(new Vector3(-10, 5, 5), new Vector3(10, 5, 5), box, 0)).toBeCloseTo(0.5, 6);
+    expect(segmentBoxEntry(new Vector3(-10, 20, 5), new Vector3(10, 20, 5), box, 0)).toBeNull();
   });
 });
