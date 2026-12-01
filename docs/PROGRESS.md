@@ -663,3 +663,33 @@ The user doesn't need projects from the IndexedDB era. Removed
   with the local dev account: refresh on `/` stays on the list, refresh on
   `/p/<id>` reopens it, back / forward, New project gets its own address,
   an unknown id falls back to the list with a message.
+
+## Session 24 — 2026-12-01 — feedback batch (14 items)
+
+1. Projects page: no "Example: two stools" card (signed in or out).
+2. Tool rail: Select + removed; long press adds to the selection / starts a
+   box select on touch (DESIGN §5e).
+3. Rotate mode with X / Y / Z rings and 15° / 22.5° snaps (DESIGN §5d).
+4. Views: Iso, Front, Back, Left, Right, Top, Bottom in a cube-net picker;
+   Persp / Ortho toggle keeps direction, target and visible size.
+5. Lift toggle removed (Alt + drag still lifts; mates / Position for exact).
+6. Snap icon: a tilted magnet (the upright U with pole marks read as a face).
+7. Mate above Join on the rail.
+8. Library thumbnails draw the component's real parts.
+9. Cut list: Printable PDF (jsPDF, lazy-loaded): picture, parts with tick
+   boxes, hardware.
+10. Fastener library: stock sizes + own entries saved to the account
+    (`user_settings`, migration 0002, `/api/settings`).
+11. Join memory: last method + changed settings start the next join.
+12. Header buttons and account chip: same height, radius and border.
+13. Drop-a-file card removed (dropping anywhere on the page still works).
+14. Tagline removed.
+
+Checked in the app (local dev account): projects page, rail, magnet icon,
+long-press box select (scripted), all seven views in both projections and
+the target surviving the swap, library thumbnail, PDF output (opened in the
+viewer), fastener pick / save / remove against the local API, ring drags
+(−45° about Y with snap steps, 90° about X), undo. Not checked by script:
+long press on a part (R3F's raycast needs real pointer coordinates).
+Noticed: the suggested nail length for two 18 mm boards (50 mm) already
+pokes through B — pre-existing.

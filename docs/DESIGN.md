@@ -226,6 +226,29 @@ SolidWorks-style mates for placing parts exactly, without dragging
   outside the edit context are not pickable. Picks are **added** to the
   selection (tap empty space in Select to clear).
 
+## 5d. Rotate mode (Session 24)
+
+Rotate on the tool rail is a mode (`tool: 'rotate'`; Esc or Select leaves
+it). The selection — with everything joined to it, like a drag — gets three
+rings (`viewport/RotateGizmo.tsx`) around its bounding-box centre, in the
+edit context's axes: X red, Y green, Z blue. Dragging a ring measures the
+signed angle swept about that axis on the ring's plane (unwrapped, so more
+than 180° keeps counting), previews it live (`rotateDrag` in the store →
+`rotateInstancesAbout` on the render copy) with the angle shown, and commits
+one undo step on release. Snapping on: the angle catches every 15° and 22.5°
+step within 4° (`model/angles.ts`); off: whole degrees. Ring presses are hit
+tested in the viewport's capture phase against wide invisible tori, so a part
+in front of a ring can't take the press. Joints need square parts: a joint
+whose parts end up at an odd angle shows as broken until squared again. R and
+the 90° buttons still turn 90° about the vertical / an axis.
+
+## 5e. Multi-select without Select + (Session 24)
+
+The Select + tool is gone. Shift / Ctrl / Cmd-click adds; on touch a **long
+press** (450 ms without moving) on a part adds it to the selection as it was
+before the press, or removes it; a long press on empty space starts a box
+select (the orbit controls are paused for it; a second finger cancels).
+
 ## 6. Joints
 
 Catalog (`model/joints.ts`). Each joint type declares: label, family,
@@ -295,6 +318,27 @@ unless set false) keeps both end positions in all rows and alternates only
 the ones between — the usual way to stagger. The toggles appear only with 2+
 rows (`showIf` on the field; the second only when staggering). Dowels and
 pocket screws don't offer it.
+
+### Fastener library (Session 24)
+
+`model/fasteners.ts`: stock sizes per type (metric wood screws, #6 / #8 /
+#10 imperial, 18 ga brads, 15 / 16 ga finish and common nails, dowels, #8
+pocket screws) plus the user's own entries (account settings, §BACKEND 2;
+signed out: this session). The join panel's Fastener picker sets the joint's
+`diameter` and `length` — those stay the joint's real settings, so projects
+never depend on the library; the picker shows the entry matching the current
+size, or "Custom size". "Save this size to my fasteners" names it.
+
+### Join memory (Session 24)
+
+`model/joinMemory.ts`: applying a join remembers its method and the settings
+changed from the suggestion for those parts (not the geometry-driven ones it
+just suggested). The next join starts with that method when it applies, and
+with fresh suggestions for the new parts plus the remembered changes when they
+still give a valid joint — a remembered screw length that wouldn't bite (and
+the suggestion would) falls back to the suggested length. Switching method and
+Swap A / B recall the same way; "Reset to suggested values" ignores it. Kept
+in memory for the session only.
 
 ### Joint highlight from the joints list
 

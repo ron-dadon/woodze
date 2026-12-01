@@ -15,7 +15,7 @@ exporting / importing a file; there is no project list.
 | Sessions | random 256-bit token in an `HttpOnly` cookie; only its SHA-256 hash is stored | a leaked database can't be replayed as sessions |
 | Dev / test | `@cloudflare/vite-plugin` (one `npm run dev` runs app + Worker in `workerd` with a local D1), `@cloudflare/vitest-plugin` (Worker tests inside `workerd` with a fresh D1 per test) | everything runs offline, no Cloudflare account needed |
 
-## 2. Data (`migrations/0001_init.sql`)
+## 2. Data (`migrations/`)
 
 * `users(id, google_sub UNIQUE, email, name, picture, created_at)`
 * `sessions(token_hash PK, user_id, created_at, expires_at)` — 30 days.
@@ -25,7 +25,12 @@ exporting / importing a file; there is no project list.
   (generated in the browser) can never collide across accounts, and every
   query is scoped by `user_id`.
 
-Limits: project JSON ≤ 1.5 MB, thumbnail ≤ 200 KB (D1 rows max out at 2 MB).
+* `user_settings(user_id PK, data, updated_at)` (0002, Session 24) — one JSON
+  document per account, validated by `userSettingsSchema`
+  (`src/model/fasteners.ts`): today the user's custom fasteners.
+
+Limits: project JSON ≤ 1.5 MB, thumbnail ≤ 200 KB (D1 rows max out at 2 MB),
+settings ≤ 64 KB. The CI deploy applies new migrations before deploying.
 
 ## 3. API (`/api/*`, JSON)
 
@@ -40,6 +45,8 @@ Limits: project JSON ≤ 1.5 MB, thumbnail ≤ 200 KB (D1 rows max out at 2 MB).
 | GET | `/api/projects/:id` | one project |
 | PUT | `/api/projects/:id` | create / replace (`{ project, thumb? }`; no `thumb` keeps the stored one) |
 | DELETE | `/api/projects/:id` | delete |
+| GET | `/api/settings` | your settings (`{ settings: { fasteners } }`; empty if none saved) |
+| PUT | `/api/settings` | replace them (`{ settings }`, validated) |
 
 * Uploaded projects are validated with the **same schema and integrity
   checks as file imports** (`src/model/projectSchema.ts`, shared by app and
