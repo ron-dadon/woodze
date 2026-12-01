@@ -496,3 +496,16 @@ in the contact strip.
 * **Browser**: 270 × 30 contact, 3 screws, 100 mm inset → "100 mm from edge ·
   35 mm apart", ticks 100 / 135 / 170 (135 on a second row); 130 mm inset →
   45 / 135 / 225 with the note explaining why.
+
+## Session 16 — 2026-12-01 (morning) — highlight a joint from the list
+
+**Request**: hovering a joint in the right panel should highlight it in 3D.
+
+* `hoverJoint` in the store; joints-list rows set it on mouse enter / focus,
+  clear on leave / blur / unmount; `.list-row.hovered` style.
+* Viewport: hovered joint's parts get the A (orange) / B (blue) emphasis,
+  everything else goes see-through, its fasteners get a dark see-through
+  sleeve.
+* **Browser**: three stacked boards, two screw joints; hovering the second
+  row tinted top board orange, middle blue, bottom see-through, screws shown
+  through the wood; moving away cleared it. 90 tests pass.

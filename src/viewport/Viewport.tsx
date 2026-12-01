@@ -14,7 +14,7 @@ import { jointGroup } from '../model/project';
 import { marqueeMode, normRect, pickInRect, projectLeaves } from './marquee';
 import type { MatePick } from '../store/useStore';
 import type { Vec3 } from '../model/types';
-import { resolveContext } from '../model/geometry';
+import { getAssembly, resolveContext } from '../model/geometry';
 import type { SnapGuide } from '../model/snapping';
 import type { Box3 } from '../model/types';
 import { createWoodMaterial, updateWoodMaterial } from './woodMaterial';
@@ -197,7 +197,7 @@ function add(a: Vec3, b: Vec3): Vec3 {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
-function FastenerMesh({ f }: { f: RenderFastener }) {
+function FastenerMesh({ f, focus }: { f: RenderFastener; focus?: boolean }) {
   const { start, end, diameter, kind } = f.fastener;
   const { position, quaternion, length } = useMemo(() => {
     const s = new Vector3(...start).applyMatrix4(f.world);
@@ -214,6 +214,13 @@ function FastenerMesh({ f }: { f: RenderFastener }) {
         <cylinderGeometry args={[diameter / 2, diameter / 2, length, 12]} />
         <meshBasicMaterial color={f.clash ? '#DC2626' : metal ? '#6B6760' : '#D9BF92'} />
       </mesh>
+      {focus && !f.clash && (
+        // belongs to the joint hovered in the joints list: drawn through the wood
+        <mesh renderOrder={12}>
+          <cylinderGeometry args={[diameter / 2 + 0.6, diameter / 2 + 0.6, length, 12]} />
+          <meshBasicMaterial color={VIEW.ink} transparent opacity={0.7} depthTest={false} depthWrite={false} />
+        </mesh>
+      )}
       {f.clash && (
         // hits another fastener: red, and visible through the wood
         <mesh renderOrder={12}>
@@ -331,6 +338,7 @@ function Scene() {
   const join = useStore((s) => s.join);
   const mate = useStore((s) => s.mate);
   const mateHover = useStore((s) => s.mateHover);
+  const hoverJointId = useStore((s) => s.hoverJoint);
   const controls = useRef<OrbitControlsImpl | null>(null);
   const [hover, setHover] = useState<string | null>(null);
 
@@ -357,8 +365,13 @@ function Scene() {
     [project, contextPath, selection],
   );
   const ctxPrefix = contextPath.join('/');
-  const aKey = join ? [...contextPath, ...join.a.path].join('/') : null;
-  const bKey = join ? [...contextPath, ...join.b.path].join('/') : null;
+  // joint hovered in the joints list (not while joining / mating)
+  const hoverJoint = useMemo(() => {
+    if (!hoverJointId || join || mate) return null;
+    return getAssembly(project, resolveContext(project, contextPath).assemblyId).joints.find((j) => j.id === hoverJointId) ?? null;
+  }, [hoverJointId, join, mate, project, contextPath]);
+  const aKey = join ? [...contextPath, ...join.a.path].join('/') : hoverJoint ? [...contextPath, ...hoverJoint.a.path].join('/') : null;
+  const bKey = join ? [...contextPath, ...join.b.path].join('/') : hoverJoint ? [...contextPath, ...hoverJoint.b.path].join('/') : null;
 
   return (
     <>
@@ -399,10 +412,12 @@ function Scene() {
                 : !join && leaf.target !== null && leaf.target === hover && !drag
                   ? 'hover'
                   : 'idle';
-        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={xray} onHover={setHover} faintTint={!!mate} />;
+        // while a joint is hovered in the list, see through everything else
+        const seeThrough = xray || (!!hoverJoint && leaf.key !== aKey && leaf.key !== bKey);
+        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={seeThrough} onHover={setHover} faintTint={!!mate} />;
       })}
       {data.fasteners.map((f) => (
-        <FastenerMesh key={f.key} f={f} />
+        <FastenerMesh key={f.key} f={f} focus={!!hoverJoint && f.jointId === hoverJoint.id && f.key.startsWith(`${ctxPrefix}:`)} />
       ))}
       {data.clashes.map((c, i) => (
         // where two fasteners meet (world coordinates)

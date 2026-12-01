@@ -278,6 +278,14 @@ ordinate dimension line: ticks at 0, each fastener and the end, labelled with
 the distance from the start (the numbers "Manual positions" takes); labels
 that would overlap (measured in px) drop to further rows.
 
+### Joint highlight from the joints list
+
+Hovering a row in the joints list (mouse; keyboard focus too) sets
+`hoverJoint`: the view tints that joint's part A orange and part B blue (as in
+Join mode), shows every other part see-through, and draws the joint's
+fasteners dark through the wood. Cleared on leave, and when the list unmounts
+(e.g. Edit opens the Join panel). Ignored while joining or mating. Session 16.
+
 ### Hardware clashes
 
 `findFastenerClashes` (`viewport/sceneData.ts`, run by `buildSceneData` on

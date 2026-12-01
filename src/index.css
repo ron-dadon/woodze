@@ -2026,3 +2026,12 @@ select {
 .cs-dim-label:not(.strong) {
   color: var(--muted);
 }
+
+/* joints list: the hovered row (its joint is highlighted in the view) */
+.list-row.hovered {
+  background: var(--act-tint);
+  box-shadow: inset 3px 0 0 var(--act);
+}
+.list-row.broken.hovered {
+  box-shadow: inset 3px 0 0 #dc2626;
+}

@@ -2,7 +2,7 @@
  * Right-hand panel: Inspector (design "1 · Workspace"), Cut list, Join settings
  * (design "2 · Join") and Make component (design "4 · Make component").
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
@@ -65,6 +65,9 @@ function JointList({ filter }: { filter?: string }) {
   const set = useStore((s) => s.set);
   const asmId = useContextAssemblyId();
   const contextPath = useStore((s) => s.contextPath);
+  const hoverJoint = useStore((s) => s.hoverJoint);
+  // the list can disappear under the pointer (edit opens the join panel): drop the highlight
+  useEffect(() => () => useStore.getState().set({ hoverJoint: null }), []);
   const asm = getAssembly(project, asmId);
   const joints = asm.joints.filter((j) => !filter || j.a.path[0] === filter || j.b.path[0] === filter);
   // fastener clashes, per joint at this level
@@ -87,7 +90,16 @@ function JointList({ filter }: { filter?: string }) {
         const crossers = [...new Set(scene.clashes.filter((c) => c.kind === 'cut' && c.jointB === j.id).map((c) => jointLabel(project, asmId, c.jointA)))];
         const hitBy = [...new Set(scene.clashes.filter((c) => c.kind === 'fastener' && c.jointB === j.id && c.jointA !== j.id).map((c) => jointLabel(project, asmId, c.jointA)))];
         return (
-          <div key={j.id} className={`list-row ${ev.ok && !clashes ? '' : 'broken'}`} data-testid={clashes ? 'joint-clash' : undefined}>
+          <div
+            key={j.id}
+            className={`list-row ${ev.ok && !clashes ? '' : 'broken'} ${hoverJoint === j.id ? 'hovered' : ''}`}
+            data-testid={clashes ? 'joint-clash' : 'joint-row'}
+            // highlight the joint's parts and hardware in the view
+            onPointerEnter={(e) => e.pointerType === 'mouse' && set({ hoverJoint: j.id })}
+            onPointerLeave={() => useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
+            onFocus={() => set({ hoverJoint: j.id })}
+            onBlur={() => useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
+          >
             <div className="grow col">
               <span className="strong">{JOINT_SPECS[j.type]?.label ?? j.type}</span>
               <small className="soft">

@@ -81,6 +81,8 @@ interface State {
   mate: MateState | null;
   /** face / point under the mouse while mating (what a tap would pick) */
   mateHover: MatePick | null;
+  /** joint (id, at the edit-context level) hovered in the joints list: highlighted in the view */
+  hoverJoint: string | null;
   saveState: SaveState;
   screen: Screen;
   leftPanel: LeftPanel;
@@ -123,6 +125,7 @@ export const useStore = create<State>((set, get) => ({
   join: null,
   mate: null,
   mateHover: null,
+  hoverJoint: null,
   saveState: 'saved',
   screen: 'editor',
   leftPanel: null,
@@ -169,6 +172,7 @@ export const useStore = create<State>((set, get) => ({
       join: null,
       mate: null,
       mateHover: null,
+  hoverJoint: null,
       drag: null,
       makeComponent: null,
       saveState: 'saved',
