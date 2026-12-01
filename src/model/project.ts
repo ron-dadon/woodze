@@ -130,6 +130,25 @@ export function setTransforms(
   });
 }
 
+/**
+ * Joined parts move as one (docs/DESIGN.md §5 "Joined parts move together"):
+ * the instances `ids` plus everything connected to them through joints at this
+ * level. Use it for every move / rotate so a joint is never pulled apart.
+ */
+export function jointGroup(project: Project, assemblyId: string, ids: string[]): string[] {
+  return connectedInstances(project, assemblyId, ids);
+}
+
+/** Move instances by a vector in the assembly frame. */
+export function translateInstances(project: Project, assemblyId: string, ids: string[], delta: Vec3): Project {
+  return editAssembly(project, assemblyId, (asm) => {
+    for (const inst of asm.children) {
+      if (!ids.includes(inst.id)) continue;
+      inst.position = roundVec([inst.position[0] + delta[0], inst.position[1] + delta[1], inst.position[2] + delta[2]]);
+    }
+  });
+}
+
 /** Rotate instances 90°·k about a world axis through the selection's bounding-box centre. */
 export function rotateInstances(project: Project, assemblyId: string, ids: string[], axis: 0 | 1 | 2, angle: number): Project {
   const boxes = ids.flatMap((id) => leavesOfInstance(project, assemblyId, id).map(leafAABB));

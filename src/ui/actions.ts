@@ -20,6 +20,7 @@ import {
   makeComponent,
   removeJoint,
   rotateInstances,
+  jointGroup,
   renameProject,
   type NewPartSpec,
 } from '../model/project';
@@ -123,7 +124,9 @@ export function makeSelectionUnique() {
 export function rotateSelection(axis: 0 | 1 | 2, dir: 1 | -1) {
   const s = st();
   if (!s.selection.length) return;
-  s.commit(rotateInstances(s.project, getContextAssemblyId(), s.selection, axis, (dir * Math.PI) / 2));
+  const asmId = getContextAssemblyId();
+  // joined parts turn together, about the centre of the whole group
+  s.commit(rotateInstances(s.project, asmId, jointGroup(s.project, asmId, s.selection), axis, (dir * Math.PI) / 2));
 }
 
 export function startJoin() {

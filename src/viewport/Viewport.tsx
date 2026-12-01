@@ -10,6 +10,7 @@ import { clearMateHover, getInteractionEnv, onPartPointerDown, partAt, onPartPoi
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
+import { jointGroup } from '../model/project';
 import { marqueeMode, normRect, pickInRect, projectLeaves } from './marquee';
 import type { MatePick } from '../store/useStore';
 import type { Vec3 } from '../model/types';
@@ -27,7 +28,7 @@ const VIEW = {
   viewport: '#E8E3DA',
 } as const;
 
-type Emphasis = 'idle' | 'hover' | 'selected' | 'a' | 'b';
+type Emphasis = 'idle' | 'hover' | 'selected' | 'group' | 'a' | 'b';
 
 function PartMesh({
   leaf,
@@ -77,6 +78,8 @@ function PartMesh({
         ? { color: VIEW.assist, width: 3, through: true }
         : emphasis === 'hover'
           ? { color: VIEW.ink, width: 2, through: false }
+          : emphasis === 'group' // joined to the selection: moves with it
+            ? { color: VIEW.act, width: 1.5, through: false }
           : { color: dimmed ? '#A39B90' : look.edge, width: 1, through: false };
 
   return (
@@ -341,6 +344,11 @@ function Scene() {
   const data = useMemo(() => buildSceneData(renderProject, contextPath, drag), [renderProject, contextPath, drag]);
   const ctxMatrix = useMemo(() => resolveContext(project, contextPath).matrix, [project, contextPath]);
   const selSet = useMemo(() => new Set(selection), [selection]);
+  // parts joined to the selection (they move with it), outlined lightly
+  const groupSet = useMemo(
+    () => new Set(selection.length ? jointGroup(project, resolveContext(project, contextPath).assemblyId, selection) : []),
+    [project, contextPath, selection],
+  );
   const ctxPrefix = contextPath.join('/');
   const aKey = join ? [...contextPath, ...join.a.path].join('/') : null;
   const bKey = join ? [...contextPath, ...join.b.path].join('/') : null;
@@ -379,6 +387,8 @@ function Scene() {
               ? 'b'
               : !join && leaf.target !== null && selSet.has(leaf.target)
                 ? 'selected'
+                : !join && leaf.target !== null && groupSet.has(leaf.target)
+                  ? 'group'
                 : !join && leaf.target !== null && leaf.target === hover && !drag
                   ? 'hover'
                   : 'idle';

@@ -395,3 +395,21 @@ component.
 * **Browser**: Shelf → Duplicate → Duplicate unique: defs Shelf, Shelf,
   Shelf 2; shortening Shelf 2's boards to 300 left both Shelfs at 600; Make
   this copy unique on the linked copy → "Shelf 3"; undo restores the link.
+
+## Session 11 — 2026-12-01 (morning) — joined parts move together
+
+**Request**: joined parts (or components) must not be draggable on their own
+— a joint connects them, so they move together.
+
+* `jointGroup` + `translateInstances` in `project.ts`; the group is used by
+  drag (`interaction.ts`), Rotate (`actions.ts`), inspector position
+  (`RightPanel.tsx`), Mate (`mateLogic.ts`: rigid turn + shift for the group,
+  `mateBlocked` when both picks are in one group) and joint creation's seat
+  move (`joinLogic.ts`). Light orange outline on joined partners; inspector
+  note "Joined to N other pieces … remove its joints to move it alone".
+* **Tests**: `joinedMove.test.ts` (4). 79 pass.
+* **Browser**: two screwed boards + a loose one. Dragging the lower board
+  moved both (same delta), loose board unchanged; Rotate turned both 90°
+  together, still stacked; typing X = 100 moved both. Note: the earlier
+  "clicks don't select" during testing was the test clicking beside the board,
+  not a bug.

@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
-import { countUsages, eulerDegFromQuat, renameDefinition, renameProject, setTransforms, updatePartDef } from '../model/project';
+import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
 import { evaluateJoint, fastenerBite, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
@@ -31,7 +31,7 @@ import {
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
 import { candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
-import { applyMate, closeMate, mateOutcome, swapMatePicks } from './mateLogic';
+import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
 import { mateTypesFor } from '../model/mate';
 import type { MatePick } from '../store/useStore';
@@ -144,12 +144,14 @@ function SingleInspector({ id }: { id: string }) {
   const def = project.definitions[inst.defId];
   if (!def) return null;
   const copies = countUsages(project, def.id);
+  const joinedWith = jointGroup(project, asmId, [id]).length - 1;
   const units = project.units;
   const p = () => useStore.getState().project;
   const setPos = (axis: number, v: number) => {
-    const pos = [...inst.position] as Vec3;
-    pos[axis] = v;
-    commit(setTransforms(p(), asmId, [{ id, position: pos }]));
+    // joined parts move together: shift the whole group by the change
+    const delta: Vec3 = [0, 0, 0];
+    delta[axis] = v - inst.position[axis];
+    commit(translateInstances(p(), asmId, jointGroup(p(), asmId, [id]), delta));
   };
   const euler = eulerDegFromQuat(inst.rotation);
   const look = def.kind === 'part' ? (MATERIALS[def.material] ?? MATERIALS.pine) : null;
@@ -175,6 +177,11 @@ function SingleInspector({ id }: { id: string }) {
         </div>
       </div>
       <div className="panel-scroll">
+        {joinedWith > 0 && (
+          <p className="hint joined-note" data-testid="joined-note">
+            <Icon name="join" size={16} /> Joined to {joinedWith} other {joinedWith === 1 ? 'piece' : 'pieces'} — moving or turning it moves them too. Remove its joints to move it alone.
+          </p>
+        )}
         {def.kind === 'part' ? (
           <section className="panel-section">
             <SectionTitle>Dimensions</SectionTitle>
@@ -890,6 +897,11 @@ function MatePanel() {
           </div>
           {(bothFaces || !m) && mate.pickKind === 'face' && (
             <Toggle on={mate.centre} onChange={(v) => update({ centre: v })} title="Centre on the face" sub="Also slide it so the two faces’ centres line up" />
+          )}
+          {mateBlocked(project, asmId, mate) && (
+            <p className="hint warn" data-testid="mate-blocked">
+              These parts are joined to each other, so they can’t be mated. Pick a part outside this joined group, or remove the joint first.
+            </p>
           )}
           {out && out.result.turned > 0.5 && <p className="hint">The part will turn {Math.round(out.result.turned)}° so the faces are parallel.</p>}
         </section>

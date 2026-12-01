@@ -7,7 +7,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useStore, getContextAssemblyId, type MatePick } from '../store/useStore';
 import { suggestMateType } from '../model/mate';
 import { leafAABB, leavesOfInstance, getAssembly, resolveContext, unionBoxes } from '../model/geometry';
-import { setTransforms } from '../model/project';
+import { jointGroup, setTransforms } from '../model/project';
 import { isSupported, penetrates, pushOut, restingHeight, snapDelta, type SnapGuide } from '../model/snapping';
 import type { Box3, Vec3 } from '../model/types';
 
@@ -70,10 +70,10 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const wasSelected = store.selection.includes(target);
   if (!wasSelected) store.select([target], additive ? 'add' : 'replace');
   const selection = useStore.getState().selection;
-  const ids = selection.includes(target) ? selection : [target];
-
   const project = store.project;
   const asmId = getContextAssemblyId();
+  // joined parts move together: drag the whole connected group
+  const ids = jointGroup(project, asmId, selection.includes(target) ? selection : [target]);
   const ctx = resolveContext(project, store.contextPath);
   const ctxInv = ctx.matrix.clone().invert();
   const ctxRotInv = new Matrix3().setFromMatrix4(ctxInv);

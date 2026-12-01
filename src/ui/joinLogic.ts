@@ -5,7 +5,7 @@ import { Matrix3, Vector3 } from 'three';
 import type { JointType, PartRef, Project, Vec3 } from '../model/types';
 import { getAssembly, leavesOfInstance } from '../model/geometry';
 import { applicableJoints, contextFor, JOINT_SPECS, makeContext, shouldSwap, suggestedJointType, type JointContext } from '../model/joints';
-import { addJoint, translateInstance, updateJoint } from '../model/project';
+import { addJoint, jointGroup, translateInstances, updateJoint } from '../model/project';
 import type { JoinRequest } from '../store/useStore';
 
 export interface CandidatePair {
@@ -74,7 +74,12 @@ export function applyJoinRequest(project: Project, asmId: string, req: JoinReque
   }
   let p = project;
   const mv = creationMove(p, asmId, req);
-  if (mv) p = translateInstance(p, asmId, req.b.path[0], mv);
+  if (mv) {
+    // seat B — together with everything already joined to it (unless that
+    // group already includes A, then the parts are already fixed together)
+    const group = jointGroup(p, asmId, [req.b.path[0]]);
+    if (!group.includes(req.a.path[0])) p = translateInstances(p, asmId, group, mv);
+  }
   return addJoint(p, asmId, req.type, req.a, req.b, req.params).project;
 }
 

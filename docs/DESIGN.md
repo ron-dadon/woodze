@@ -140,6 +140,24 @@ enables half-lap on crossing boards.
 * Camera: orbit is unrestricted (no polar limit) so parts can be inspected from
   below. Session 8.
 
+## 5a. Joined parts move together
+
+Parts connected by joints (directly or through a chain of joints, at the
+current edit level) are one rigid group: `jointGroup` = `connectedInstances`.
+Every move uses the group, never a single part:
+
+* drag (and Lift) — the whole group is the dragged set (snapping, solid
+  parts and stacking treat it as one piece);
+* Rotate 90° — the group turns about its own centre;
+* inspector X / Y / Z — the group shifts by the change;
+* Mate — the solver's turn + shift is applied rigidly to the whole group; a
+  mate between two parts of the same group is refused with a message;
+* creating a joint that seats B (mortise depth etc.) moves B's group.
+
+Selecting a joined part outlines its partners lightly (they will move with
+it) and the inspector says "Joined to N other pieces". To move a part alone,
+delete its joint(s) first. Session 11.
+
 ## 5b. Mates (align / manual snap)
 
 SolidWorks-style mates for placing parts exactly, without dragging
