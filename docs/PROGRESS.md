@@ -615,3 +615,14 @@ The user doesn't need projects from the IndexedDB era. Removed
   clone + `npm ci` running every check step, and `actionlint`.
 * Needs repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit,
   D1: Edit) and `CLOUDFLARE_ACCOUNT_ID`, set by the user.
+
+## Session 21 — 2026-12-01 — custom domain
+
+* `woodze.dadonlabs.com` added as a Workers Custom Domain (`routes` with
+  `custom_domain: true` in `wrangler.jsonc`); the workers.dev address stays
+  on. Deployed from this machine; checked with curl: home, SPA deep link,
+  `/api/auth/me` 200, Google redirect uses
+  `https://woodze.dadonlabs.com/api/auth/google/callback`.
+* The GitHub deploy token needs a Zone policy for `dadonlabs.com` (Workers
+  Routes: Edit, DNS: Edit, Zone: Read) to keep the domain attached; the user
+  adds it, and the Google client needs the new callback URI.

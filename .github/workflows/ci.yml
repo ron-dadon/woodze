@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 15
     environment:
       name: production
-      url: https://woodze.rondadon1-6c5.workers.dev
+      url: https://woodze.dadonlabs.com
     # one deploy at a time; a newer push waits rather than racing
     concurrency:
       group: deploy-production

@@ -6,7 +6,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  // public address: https://woodze.<account subdomain>.workers.dev
+  // main address: Cloudflare creates the DNS record and certificate for it
+  "routes": [{ "pattern": "woodze.dadonlabs.com", "custom_domain": true }],
+  // second address: https://woodze.<account subdomain>.workers.dev
   "workers_dev": true,
   "preview_urls": false,
   "assets": {

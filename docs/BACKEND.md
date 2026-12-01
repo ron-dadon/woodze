@@ -99,7 +99,10 @@ production.
 
 ## 7. Deploying
 
-**Live** (Session 19): https://woodze.rondadon1-6c5.workers.dev — D1
+**Live**: https://woodze.dadonlabs.com (Session 21, a Workers Custom Domain
+on the user's Cloudflare zone `dadonlabs.com`; Cloudflare manages its DNS
+record and certificate; `routes` in `wrangler.jsonc`). The original
+https://woodze.rondadon1-6c5.workers.dev (Session 19) still serves too. D1
 `woodze` (`c4b60c16-…`, region EEUR), Google secrets set on the Worker.
 Deploys happen automatically from GitHub (below); `npm run deploy` from a
 logged-in machine still works for a manual deploy.
@@ -117,9 +120,10 @@ requires PRs; the admin can bypass).
   --remote`), then `npm run deploy`. Runs in the `production` GitHub
   environment; one deploy at a time (newer pushes queue).
 * Repository secrets it needs:
-  * `CLOUDFLARE_API_TOKEN` — a Cloudflare *account* API token with
-    **Workers Scripts: Edit** and **D1: Edit** (account-scoped to this one
-    account).
+  * `CLOUDFLARE_API_TOKEN` — a Cloudflare API token with an Account policy
+    (this account only): **Workers Scripts: Edit**, **D1: Edit**; and a Zone
+    policy (zone `dadonlabs.com` only) for the custom domain: **Workers
+    Routes: Edit**, **DNS: Edit**, **Zone: Read**.
   * `CLOUDFLARE_ACCOUNT_ID` — the account id (dashboard → Workers & Pages,
     right side, or `npx wrangler whoami`).
 * The Google secrets stay on the Worker (set once with `wrangler secret
@@ -135,8 +139,10 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 npm run deploy
 ```
 
-The production Google OAuth client needs the redirect URI
+The production Google OAuth client needs a redirect URI per address:
+`https://woodze.dadonlabs.com/api/auth/google/callback` and
 `https://woodze.rondadon1-6c5.workers.dev/api/auth/google/callback`
+(the Worker builds the callback from the request's own origin)
 (note the account subdomain is `rondadon1-6c5`, not the `rondadon1` the
 dashboard shows). `wrangler.jsonc` sets `workers_dev: true` so the deploy
 enables that address; a brand-new workers.dev name took ~40 s to resolve.
