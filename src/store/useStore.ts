@@ -103,7 +103,8 @@ interface State {
   commit(next: Project, selection?: string[]): void;
   undo(): void;
   redo(): void;
-  loadProject(p: Project): void;
+  /** replace the project (clears history and selection); opens the editor unless told otherwise */
+  loadProject(p: Project, screen?: Screen): void;
   select(ids: string[], mode?: 'replace' | 'toggle' | 'add'): void;
   setContext(path: string[]): void;
   setDrag(d: DragState | null): void;
@@ -166,7 +167,7 @@ export const useStore = create<State>((set, get) => ({
     set({ project: next, past: [...past, project], future: future.slice(1), saveState: 'unsaved' });
     sanitizeSelection();
   },
-  loadProject(p) {
+  loadProject(p, screen = 'editor') {
     set({
       project: p,
       past: [],
@@ -180,7 +181,7 @@ export const useStore = create<State>((set, get) => ({
       drag: null,
       makeComponent: null,
       saveState: 'saved',
-      screen: 'editor',
+      screen,
       view: '3d',
       frameRequest: get().frameRequest + 1,
     });

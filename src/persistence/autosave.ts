@@ -13,6 +13,7 @@ import { devSignIn, getAuth, listCloudProjects, loadCloudProject, saveCloudProje
 import { validateProject } from '../model/projectSchema';
 import { createProject } from '../model/project';
 import { buildExampleProject } from '../model/example';
+import { parsePath, pathFor } from './route';
 
 const DEBOUNCE_MS = 800;
 
@@ -68,21 +69,31 @@ async function start(): Promise<void> {
     useStore.getState().toast(failed === 'cancelled' ? 'Sign-in cancelled.' : 'Sign-in failed — please try again.', 'error');
   }
 
+  const route = parsePath(window.location.pathname);
   if (auth.user) {
     try {
       const carried = takeCarried();
-      const list = await listCloudProjects();
       if (carried) {
         // the project being worked on when signing in comes along into the account
         await saveCloudProject(carried);
         useStore.getState().loadProject(carried);
         useStore.getState().toast(`Saved “${carried.name}” to your account.`);
-      } else if (list.length) useStore.getState().loadProject(await loadCloudProject(list[0].id));
-      else {
-        // first sign-in: start with the example, saved to the account
-        const example = buildExampleProject();
-        await saveCloudProject(example);
-        useStore.getState().loadProject(example);
+      } else if (route.screen === 'editor' && route.id) {
+        try {
+          useStore.getState().loadProject(await loadCloudProject(route.id));
+        } catch (e) {
+          useStore.getState().loadProject(createProject(), 'projects');
+          useStore.getState().toast(`Couldn’t open that project: ${(e as Error).message}`, 'error');
+        }
+      } else {
+        // the projects page; a first sign-in gets the example saved to the account
+        const list = await listCloudProjects();
+        if (!list.length) {
+          const example = buildExampleProject();
+          await saveCloudProject(example);
+        }
+        // nothing is open yet: a blank placeholder that is never saved
+        useStore.getState().loadProject(createProject(), 'projects');
       }
     } catch (e) {
       console.error(e);
@@ -91,9 +102,11 @@ async function start(): Promise<void> {
       useStore.getState().toast(`Couldn’t load your projects: ${(e as Error).message}`, 'error');
     }
   } else {
-    // signed out: the example, in memory only
-    useStore.getState().loadProject(buildExampleProject());
+    // signed out: the example, in memory only; /edit opens it, anything else is the home screen
+    useStore.getState().loadProject(buildExampleProject(), route.screen === 'editor' && !route.id ? 'editor' : 'projects');
   }
+  const st = useStore.getState();
+  window.history.replaceState(null, '', pathFor(st.screen, st.project.id, !!st.auth.user) + window.location.search);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   useStore.subscribe((s, prev) => {

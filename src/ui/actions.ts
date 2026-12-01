@@ -264,6 +264,8 @@ export async function openProject(id: string) {
     st().loadProject(await loadCloudProject(id));
   } catch (e) {
     st().toast(`Couldn’t open the project: ${(e as Error).message}`, 'error');
+    // e.g. back to a deleted project: stay on (or return to) the projects page
+    if (st().screen !== 'projects') st().set({ screen: 'projects' });
   }
 }
 
@@ -274,11 +276,8 @@ export async function removeProject(id: string) {
     st().toast(`Couldn’t delete: ${(e as Error).message}`, 'error');
     return;
   }
-  if (st().project.id === id) {
-    const p = createProject();
-    await saveCloudProject(p).catch(() => undefined);
-    st().loadProject(p);
-  }
+  // the open project is gone: keep a blank, unsaved placeholder (nothing is open)
+  if (st().project.id === id) st().loadProject(createProject(), 'projects');
 }
 
 export function exportProject() {

@@ -648,3 +648,18 @@ The user doesn't need projects from the IndexedDB era. Removed
   (`ParamField.showIf`); bool fields can default on (`defaultOn`).
 * Checked in the app: 5 × 2 rows on the stool's 19 mm apron edge → red "Use
   1 row" note; stagger + ends → 7 screws; back to 1 row hides the toggles.
+
+## Session 23 — 2026-12-01 — addresses: refresh keeps the page
+
+* Bug: refreshing the projects page opened the most recent project (startup
+  always loaded one into the editor; the URL never changed).
+* Now the URL tracks the screen: `/`, `/p/<id>`, `/edit` (signed out).
+  Startup reads it; screen / project changes push history; back / forward
+  switch screens (saving first). `loadProject(p, screen)` can load without
+  opening the editor; on the projects page a blank placeholder project is
+  held and never saved. Deleting the open project no longer creates and
+  opens a new blank one.
+* Tests: `persistence/route.test.ts`. Checked in the app, signed out and
+  with the local dev account: refresh on `/` stays on the list, refresh on
+  `/p/<id>` reopens it, back / forward, New project gets its own address,
+  an unknown id falls back to the list with a message.

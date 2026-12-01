@@ -90,8 +90,16 @@ production.
   changes since the last export / import. The home screen offers Sign in with
   Google, New project, Open a file, the example.
 * **Signed in**: the Projects page lists your projects from the API; edits
-  autosave (debounced PUT, with the thumbnail); opening the app resumes your
-  most recently edited project.
+  autosave (debounced PUT, with the thumbnail).
+* **Addresses** (`persistence/route.ts`, `ui/routing.ts`): the URL says
+  which screen is open, so refresh, back / forward and bookmarks keep you
+  where you were — `/` projects page (signed out: home screen), `/p/<id>` a
+  project (signed in), `/edit` the editor signed out. Switching screens or
+  projects pushes a history entry; back to `/` saves first, like the app's
+  own Projects button. A `/p/<id>` that can't be loaded (deleted, someone
+  else's) shows the projects page with a message. Before Session 23 startup
+  always opened the most recent project, even when refreshing the projects
+  page. The Worker / Vite serve `index.html` for these paths (SPA fallback).
 * **Browser storage dropped**: nothing is written to IndexedDB any more.
   Projects saved there by earlier versions are not migrated (the user chose
   not to keep them, Session 18 follow-up); the IndexedDB code and Dexie are

@@ -7,6 +7,7 @@ import { NewPartDialog } from './ui/NewPartDialog';
 import { ProjectsPage } from './ui/ProjectsPage';
 import { Toasts, useShortcuts } from './ui/Shell';
 import { useStore } from './store/useStore';
+import { startRouting } from './ui/routing';
 import { initPersistence } from './persistence/autosave';
 
 const NARROW = '(max-width: 900px)';
@@ -39,7 +40,10 @@ export default function App() {
   useEffect(() => {
     // tablets in portrait / phones: the inspector starts as a closed drawer
     if (window.matchMedia(NARROW).matches) useStore.setState({ rightOpen: false });
-    void initPersistence().then(() => setReady(true));
+    void initPersistence().then(() => {
+      startRouting();
+      setReady(true);
+    });
   }, []);
 
   // on narrow screens, open the drawer when a flow needs it
