@@ -99,6 +99,10 @@ interface State {
   projection: Projection;
   /** last applied join's method + changed settings (this session only): the next join starts from it */
   joinMemory: JoinMemory | null;
+  /** rail tool: select / move (default) or rotate with handles */
+  tool: 'select' | 'rotate';
+  /** a rotate handle being dragged: live preview (degrees, about `axis` through `center`, context frame) */
+  rotateDrag: { ids: string[]; axis: Vec3; center: Vec3; angle: number } | null;
   /** the user's own fastener library entries (account settings; signed out: this session) */
   customFasteners: CatalogFastener[];
   toasts: Toast[];
@@ -144,6 +148,8 @@ export const useStore = create<State>((set, get) => ({
   view: 'iso',
   projection: 'perspective',
   joinMemory: null,
+  tool: 'select',
+  rotateDrag: null,
   customFasteners: [],
   toasts: [],
   frameRequest: 0,

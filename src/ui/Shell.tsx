@@ -51,7 +51,9 @@ export function useShortcuts() {
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         deleteSelection();
       } else if (e.key === 'Escape') {
+        if (s.rotateDrag) return; // finishing a ring drag
         if (s.makeComponent) s.set({ makeComponent: null });
+        else if (s.tool === 'rotate') s.set({ tool: 'select' });
         else if (s.leftPanel) s.set({ leftPanel: null });
         else if (s.selection.length) s.select([]);
         else if (s.contextPath.length) exitContext();

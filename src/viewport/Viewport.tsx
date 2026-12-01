@@ -6,11 +6,12 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore, type ViewDir } from '../store/useStore';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
+import { RotateGizmo, rotateGizmoPointerDown } from './RotateGizmo';
 import { clearMateHover, getInteractionEnv, LONG_PRESS_MS, onPartPointerDown, partAt, onPartPointerMove, setInteractionEnv } from './interaction';
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
-import { jointGroup } from '../model/project';
+import { jointGroup, rotateInstancesAbout } from '../model/project';
 import { marqueeMode, normRect, pickInRect, projectLeaves } from './marquee';
 import type { MatePick } from '../store/useStore';
 import type { Vec3 } from '../model/types';
@@ -281,7 +282,7 @@ function InteractionBinder({ controls }: { controls: React.RefObject<OrbitContro
   useEffect(() => {
     setInteractionEnv({ camera, dom: gl.domElement, controls: controls.current, scene });
     // dev-only handle for automated verification (move the camera from scripts)
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__woodzeView = { camera, controls: controls.current };
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__woodzeView = { camera, controls: controls.current, scene };
     return () => setInteractionEnv(null);
     // setInteractionEnv in deps: a hot reload of interaction.ts gives a fresh module
     // (env = null) and this effect must bind it again (dev only; stable in prod)
@@ -420,7 +421,13 @@ function Scene() {
     () => mateOutcome(project, resolveContext(project, contextPath).assemblyId, mate),
     [project, contextPath, mate],
   );
+  const rotateDrag = useStore((s) => s.rotateDrag);
   const renderProject = useMemo(() => {
+    if (rotateDrag) {
+      // live preview of a rotate-handle drag
+      const asmId = resolveContext(project, contextPath).assemblyId;
+      return rotateInstancesAbout(project, asmId, rotateDrag.ids, rotateDrag.axis, (rotateDrag.angle * Math.PI) / 180, rotateDrag.center);
+    }
     if (mateOut) return mateOut.project; // live preview of the mate
     if (!join) return project;
     try {
@@ -428,7 +435,7 @@ function Scene() {
     } catch {
       return project;
     }
-  }, [project, join, contextPath, mateOut]);
+  }, [project, join, contextPath, mateOut, rotateDrag]);
 
   const data = useMemo(() => buildSceneData(renderProject, contextPath, drag), [renderProject, contextPath, drag]);
   const ctxMatrix = useMemo(() => resolveContext(project, contextPath).matrix, [project, contextPath]);
@@ -454,6 +461,7 @@ function Scene() {
       <CameraSwitch controls={controls} />
       <CameraRig controls={controls} leaves={data.leaves} />
       <TargetHandover controls={controls} />
+      <RotateGizmo />
       <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} />
       <Grid
         infiniteGrid
@@ -559,6 +567,10 @@ function useMarquee() {
   const onPointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = useStore.getState();
     if (e.button !== 0 || !e.isPrimary || st.join || st.mate || st.screen !== 'editor') return;
+    if (rotateGizmoPointerDown(e.nativeEvent)) {
+      e.stopPropagation(); // a rotate ring took the press
+      return;
+    }
     if (partAt(e.clientX, e.clientY)) return; // dragging a part, as usual
     const env = getInteractionEnv();
     if (!env) return;

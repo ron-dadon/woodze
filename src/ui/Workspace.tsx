@@ -159,6 +159,7 @@ function RailButton({
 
 export function ToolRail() {
   const sel = useStore((s) => s.selection.length);
+  const tool = useStore((s) => s.tool);
   const leftPanel = useStore((s) => s.leftPanel);
   const rightTab = useStore((s) => s.rightTab);
   const join = useStore((s) => s.join);
@@ -167,8 +168,15 @@ export function ToolRail() {
   const locked = !!join || !!mate;
   return (
     <nav className="rail" aria-label="Tools">
-      <RailButton icon="select" label="Select" on disabled={locked} onClick={() => undefined} testId="tool-select" />
-      <RailButton icon="rotate" label="Rotate" disabled={locked || !sel} onClick={() => rotateSelection(1, 1)} testId="tool-rotate" />
+      <RailButton icon="select" label="Select" on={tool === 'select'} disabled={locked} onClick={() => s().set({ tool: 'select' })} testId="tool-select" />
+      <RailButton
+        icon="rotate"
+        label="Rotate"
+        on={tool === 'rotate'}
+        disabled={locked}
+        onClick={() => s().set({ tool: tool === 'rotate' ? 'select' : 'rotate' })}
+        testId="tool-rotate"
+      />
       <div className="rail-sep" />
       <RailButton icon="addPart" label="Add part" disabled={locked} onClick={() => s().set({ newPartOpen: true })} testId="tool-add" />
       <RailButton icon="mate" label="Mate" on={!!mate} disabled={!!join} onClick={() => (mate ? closeMate() : startMate())} testId="tool-mate" />
@@ -643,11 +651,17 @@ export function ViewportOverlays() {
   const mate = useStore((s) => s.mate);
   const drag = useStore((s) => s.drag);
   const hasSelection = useStore((s) => s.selection.length > 0);
+  const rotating = useStore((s) => s.tool === 'rotate');
   return (
     <>
       <div className="ov-top-left">
         {drag ? <SnapChip /> : join ? <JoinChips /> : mate ? (
           <MateChip />
+        ) : rotating && !make ? (
+          <div className="chip assist" data-testid="rotate-chip">
+            <b>{hasSelection ? 'Drag a ring to rotate' : 'Select a part to rotate'}</b>{' '}
+            <span className="hide-narrow">· snaps to 15° / 22.5° steps · Esc to finish</span>
+          </div>
         ) : !make ? (
           <ClashChip />
         ) : make ? (

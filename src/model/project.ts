@@ -149,15 +149,28 @@ export function translateInstances(project: Project, assemblyId: string, ids: st
   });
 }
 
-/** Rotate instances 90°·k about a world axis through the selection's bounding-box centre. */
+/** Rotate instances 90°·k about a world axis through the selection's bounding-box centre (on its base). */
 export function rotateInstances(project: Project, assemblyId: string, ids: string[], axis: 0 | 1 | 2, angle: number): Project {
   const boxes = ids.flatMap((id) => leavesOfInstance(project, assemblyId, id).map(leafAABB));
   const bb = unionBoxes(boxes);
   if (!bb) return project;
-  const center = new Vector3((bb.min[0] + bb.max[0]) / 2, bb.min[1], (bb.min[2] + bb.max[2]) / 2);
-  const axisV = new Vector3(axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0);
+  const center: Vec3 = [(bb.min[0] + bb.max[0]) / 2, bb.min[1], (bb.min[2] + bb.max[2]) / 2];
+  return rotateInstancesAbout(project, assemblyId, ids, [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0], angle, center);
+}
+
+/** Middle of the instances' bounding box (assembly frame): the rotate handles' pivot. */
+export function selectionCenter(project: Project, assemblyId: string, ids: string[]): Vec3 | null {
+  const bb = unionBoxes(ids.flatMap((id) => leavesOfInstance(project, assemblyId, id).map(leafAABB)));
+  return bb ? [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2] : null;
+}
+
+/** Rotate instances by `angle` (radians) about `axis` (assembly frame) through `center`; any angle. */
+export function rotateInstancesAbout(project: Project, assemblyId: string, ids: string[], axis: Vec3, angle: number, center: Vec3): Project {
+  if (Math.abs(angle) < 1e-9) return project;
+  const axisV = new Vector3(...axis).normalize();
+  const c = new Vector3(...center);
   const rot = new Matrix4().makeRotationAxis(axisV, angle);
-  const pivot = new Matrix4().makeTranslation(center.x, center.y, center.z).multiply(rot).multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+  const pivot = new Matrix4().makeTranslation(c.x, c.y, c.z).multiply(rot).multiply(new Matrix4().makeTranslation(-c.x, -c.y, -c.z));
   let p = editAssembly(project, assemblyId, (asm) => {
     for (const id of ids) {
       const inst = asm.children.find((c) => c.id === id);

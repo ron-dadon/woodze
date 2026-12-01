@@ -2181,3 +2181,14 @@ select {
 .fastener-pick .link-btn {
   align-self: flex-start;
 }
+
+/* rotate mode: live angle next to the rings */
+.angle-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font: 600 13px/1.2 var(--font-mono, ui-monospace, monospace);
+  white-space: nowrap;
+  pointer-events: none;
+}
