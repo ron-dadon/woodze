@@ -973,6 +973,15 @@ select {
 .sel-toolbar > .sel-primary:hover:not(:disabled) {
   background: var(--act-hover);
 }
+/* unavailable: a clear neutral, not a dimmed orange on the dark bar */
+.sel-toolbar > .sel-primary:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.5);
+  opacity: 1;
+}
+.sel-title small.warn {
+  color: #fca5a5;
+}
 .sel-toolbar > .sel-secondary {
   border: 1px solid rgba(255, 255, 255, 0.22);
   padding: 0 14px;

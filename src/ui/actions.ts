@@ -26,7 +26,7 @@ import {
 } from '../model/project';
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
-import { applyJoinRequest, candidatePairs, newJoinRequest, requestContext } from './joinLogic';
+import { applyJoinRequest, newJoinRequest, pairStatus, requestContext, type PairState } from './joinLogic';
 import { rememberJoin } from '../model/joinMemory';
 import { JOINT_SPECS } from '../model/joints';
 import { buildSceneData } from '../viewport/sceneData';
@@ -326,6 +326,10 @@ export interface ContactInfo {
   name: string;
   /** joint types already joining the two instances */
   joints: string[];
+  /** how the two relate (never 'apart': those aren't listed) */
+  state: PairState;
+  /** passing through each other (not joined): not a real contact */
+  overlap: boolean;
 }
 
 /** Context-level instances touching `id`, and whether they are joined to it. */
@@ -334,13 +338,31 @@ export function contactsOf(project: Project, asmId: string, id: string): Contact
   const out: ContactInfo[] = [];
   for (const c of asm.children) {
     if (c.id === id) continue;
-    if (!candidatePairs(project, asmId, id, c.id).length) continue;
+    const { state } = pairStatus(project, asmId, id, c.id);
+    if (state === 'apart') continue;
     const joints = asm.joints
       .filter((j) => (j.a.path[0] === id && j.b.path[0] === c.id) || (j.b.path[0] === id && j.a.path[0] === c.id))
       .map((j) => j.type);
-    out.push({ otherId: c.id, name: c.name ?? project.definitions[c.defId]?.name ?? '?', joints });
+    out.push({ otherId: c.id, name: c.name ?? project.definitions[c.defId]?.name ?? '?', joints, state, overlap: state === 'crossing' || state === 'overlapping' });
   }
   return out;
+}
+
+/**
+ * The contact Join goes to: a touching, unjoined part first, then one it
+ * crosses (half lap), then one it's already joined to (another joint).
+ * Parts passing through at an angle can't be joined.
+ */
+export function joinTarget(contacts: ContactInfo[]): ContactInfo | undefined {
+  return contacts.find((c) => c.state === 'touching') ?? contacts.find((c) => c.state === 'crossing') ?? contacts.find((c) => c.state === 'joined');
+}
+
+/** Open an existing joint (at the current level) in the join panel. */
+export function editJoint(jointId: string) {
+  const s = st();
+  const j = getAssembly(s.project, getContextAssemblyId()).joints.find((x) => x.id === jointId);
+  if (!j) return;
+  s.set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
 }
 
 export function joinWith(otherId: string) {

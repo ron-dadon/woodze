@@ -7,7 +7,7 @@ import { useStore, useContextAssemblyId, getContextAssemblyId, type ViewDir } fr
 import { getAssembly } from '../model/geometry';
 import { JOINT_SPECS, planeAxes } from '../model/joints';
 import { prettyLength } from '../model/units';
-import type { Units } from '../model/types';
+import type { AssemblyDef, Project, Units } from '../model/types';
 import { setUnits } from '../model/project';
 import type { SnapGuide } from '../model/snapping';
 import { closeMate, startMate } from './mateLogic';
@@ -17,6 +17,8 @@ import { buildSceneData } from '../viewport/sceneData';
 import {
   contactsOf,
   deleteSelection,
+  editJoint,
+  joinTarget,
   duplicateSelection,
   exitContext,
   explodeSelection,
@@ -27,9 +29,10 @@ import {
   rotateSelection,
   selectConnected,
   startJoin,
+  type ContactInfo,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { instanceLabel, requestContext } from './joinLogic';
+import { instanceLabel, pairStatus, requestContext, type PairStatus } from './joinLogic';
 import { useMenu } from './a11y';
 
 // ------------------------------------------------------------------ header
@@ -217,8 +220,9 @@ export function joinFromSelection() {
   const st = useStore.getState();
   if (st.selection.length === 1) {
     const contacts = contactsOf(st.project, getContextAssemblyId(), st.selection[0]);
-    const target = contacts.find((c) => !c.joints.length) ?? contacts[0];
+    const target = joinTarget(contacts);
     if (target) joinWith(target.otherId);
+    else if (contacts.some((c) => c.overlap)) st.toast('This part passes through another one at an angle. Move it clear, then drag it against the part to join.', 'error');
     else st.toast('Nothing is touching this part. Drag it against another one first — it snaps.', 'error');
     return;
   }
@@ -397,32 +401,57 @@ function ViewGroup() {
   );
 }
 
+/** One line under the selection title, and whether it's a warning. */
+function selectionSummary(
+  count: number,
+  contacts: ContactInfo[] | null,
+  pair: PairStatus | null,
+  project: Project,
+  asmId: string,
+): { text: string; warn?: boolean } {
+  if (contacts) {
+    const crossing = contacts.filter((c) => c.overlap);
+    if (crossing.length) return { text: `Passes through ${crossing.map((c) => c.name).join(', ')}`, warn: true };
+    if (!contacts.length) return { text: 'Not touching anything' };
+    const unjoined = contacts.filter((c) => !c.joints.length).length;
+    return { text: `Touching ${contacts.length} ${contacts.length === 1 ? 'part' : 'parts'} · ${unjoined ? `${unjoined} not joined` : 'all joined'}` };
+  }
+  if (pair) return PAIR_SUMMARY[pair.state](pair, getAssembly(project, asmId));
+  return { text: count > 1 ? 'Move, copy or make a component' : '' };
+}
+
+const PAIR_SUMMARY: Record<PairStatus['state'], (p: PairStatus, asm: AssemblyDef) => { text: string; warn?: boolean }> = {
+  joined: (p, asm) => {
+    const types = asm.joints.filter((j) => p.jointIds.includes(j.id)).map((j) => JOINT_SPECS[j.type]?.label ?? j.type);
+    return { text: `Joined · ${[...new Set(types)].join(', ')}` };
+  },
+  touching: () => ({ text: 'Touching · ready to join' }),
+  crossing: () => ({ text: 'Passing through each other · half lap, or move apart', warn: true }),
+  overlapping: () => ({ text: 'Passing through each other · move them apart', warn: true }),
+  apart: () => ({ text: 'Not touching · drag together or use Mate' }),
+};
+
 function SelectionToolbar() {
   const selection = useStore((s) => s.selection);
   const project = useStore((s) => s.project);
   const asmId = useContextAssemblyId();
-  const info = useMemo(() => {
-    if (selection.length !== 1) return null;
-    const contacts = contactsOf(project, asmId, selection[0]);
-    return { contacts, unjoined: contacts.filter((c) => !c.joints.length).length };
-  }, [project, asmId, selection]);
+  const contacts = useMemo(() => (selection.length === 1 ? contactsOf(project, asmId, selection[0]) : null), [project, asmId, selection]);
+  const pair = useMemo(() => (selection.length === 2 ? pairStatus(project, asmId, selection[0], selection[1]) : null), [project, asmId, selection]);
   if (!selection.length) return null;
   const one = selection.length === 1 ? getAssembly(project, asmId).children.find((c) => c.id === selection[0]) : undefined;
   const isComp = !!one && project.definitions[one.defId]?.kind === 'assembly';
   const title = one ? instanceLabel(project, asmId, one.id) : `${selection.length} selected`;
-  const sub = info
-    ? info.contacts.length
-      ? `Touching ${info.contacts.length} ${info.contacts.length === 1 ? 'part' : 'parts'} · ${info.unjoined ? `${info.unjoined} not joined` : 'all joined'}`
-      : 'Not touching anything'
-    : selection.length === 2
-      ? 'Ready to join'
-      : 'Move, copy or make a component';
-  const canJoin = selection.length === 2 || (info?.contacts.length ?? 0) > 0;
+  const sub = selectionSummary(selection.length, contacts, pair, project, asmId);
+  // already joined: the main action edits that joint (Join in the rail still adds another)
+  const editing = pair?.state === 'joined' ? pair.jointIds[0] : null;
+  const canJoin = contacts ? !!joinTarget(contacts) : pair ? pair.state === 'touching' || pair.state === 'crossing' || !!editing : false;
   return (
     <div className="sel-toolbar" role="toolbar" aria-label="Selection actions" data-testid="action-bar">
       <div className="sel-title">
         <span>{title}</span>
-        <small>{sub}</small>
+        <small className={sub.warn ? 'warn' : undefined} data-testid="selection-status">
+          {sub.text}
+        </small>
       </div>
       <button aria-label="Rotate 90°" title="Rotate 90° (R)" onClick={() => rotateSelection(1, 1)}>
         <Icon name="rotate" />
@@ -453,8 +482,14 @@ function SelectionToolbar() {
           <Icon name="component" /> <span className="hide-phone">Component</span>
         </button>
       )}
-      <button className="sel-primary" disabled={!canJoin} onClick={joinFromSelection} data-testid="join">
-        <Icon name="join" /> Join…
+      <button
+        className="sel-primary"
+        disabled={!canJoin}
+        onClick={() => (editing ? editJoint(editing) : joinFromSelection())}
+        title={canJoin ? undefined : 'Parts must touch to be joined — drag one against the other, or use Mate'}
+        data-testid="join"
+      >
+        <Icon name="join" /> {editing ? 'Edit joint' : 'Join…'}
       </button>
     </div>
   );

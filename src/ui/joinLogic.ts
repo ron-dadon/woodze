@@ -8,6 +8,7 @@ import { applicableJoints, contextFor, JOINT_SPECS, makeContext, shouldSwap, sug
 import { addJoint, jointGroup, translateInstances, updateJoint } from '../model/project';
 import type { JoinRequest } from '../store/useStore';
 import { recallJoin, recallParams, type JoinMemory } from '../model/joinMemory';
+import { overlappingInstances } from '../model/overlaps';
 
 export interface CandidatePair {
   a: PartRef;
@@ -95,4 +96,35 @@ export function instanceLabel(project: Project, asmId: string, id: string): stri
   const inst = getAssembly(project, asmId).children.find((c) => c.id === id);
   if (!inst) return '?';
   return inst.name ?? project.definitions[inst.defId]?.name ?? '?';
+}
+
+export type PairState =
+  /** at least one joint already connects them */
+  | 'joined'
+  /** faces touch: ready to join */
+  | 'touching'
+  /** square to each other and crossing: only a half lap (or moving them) fixes it */
+  | 'crossing'
+  /** passing through each other at an angle: nothing to join, move them apart */
+  | 'overlapping'
+  | 'apart';
+
+export interface PairStatus {
+  state: PairState;
+  /** joints between the two (ids, at this assembly level) */
+  jointIds: string[];
+}
+
+/** How two context-level instances relate, for the selection bar and inspector. */
+export function pairStatus(project: Project, asmId: string, instA: string, instB: string): PairStatus {
+  const jointIds = getAssembly(project, asmId)
+    .joints.filter((j) => (j.a.path[0] === instA && j.b.path[0] === instB) || (j.a.path[0] === instB && j.b.path[0] === instA))
+    .map((j) => j.id);
+  if (jointIds.length) return { state: 'joined', jointIds };
+  const pairs = candidatePairs(project, asmId, instA, instB);
+  const touching = pairs.some((p) => contextFor(project, asmId, p.a, p.b)?.contact);
+  if (touching) return { state: 'touching', jointIds };
+  if (pairs.length) return { state: 'crossing', jointIds };
+  if (overlappingInstances(project, asmId, instA).includes(instB)) return { state: 'overlapping', jointIds };
+  return { state: 'apart', jointIds };
 }

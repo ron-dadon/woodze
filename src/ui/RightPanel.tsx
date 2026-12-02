@@ -21,6 +21,8 @@ import {
   deleteJoint,
   deleteSelection,
   duplicateSelection,
+  editJoint,
+  joinTarget,
   makeSelectionUnique,
   selectionHasComponent,
   explodeSelection,
@@ -31,13 +33,13 @@ import {
   startJoin,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { applyJoinRequest, candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { applyJoinRequest, candidatePairs, jointOptions, pairStatus, requestContext, swapRequest, type PairStatus } from './joinLogic';
 import { recallParams } from '../model/joinMemory';
 import { downloadCutListPdf } from './cutlistPdf';
 import { fastenersFor, fastenerTypeFor, matchFastener, type CatalogFastener, type FastenerType } from '../model/fasteners';
 import { setCustomFasteners } from '../persistence/autosave';
 import { buildSceneData } from '../viewport/sceneData';
-import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
+import { applyMate, closeMate, mateBlocked, mateOutcome, startMate, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
 import { mateTypesFor } from '../model/mate';
 import type { MatePick } from '../store/useStore';
@@ -77,8 +79,7 @@ function JointList({ filter }: { filter?: string }) {
   // fastener clashes, per joint at this level
   const scene = useMemo(() => buildSceneData(project, contextPath, null), [project, contextPath]);
   if (!joints.length) return <p className="empty">No joints yet.</p>;
-  const edit = (j: Joint) =>
-    set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
+  const edit = (j: Joint) => editJoint(j.id);
   return (
     <div className="list-card">
       {joints.map((j) => {
@@ -162,9 +163,17 @@ function Contacts({ id }: { id: string }) {
   return (
     <div className="list-card">
       {contacts.map((c) => (
-        <button key={c.otherId} className="list-row as-button" onClick={() => joinWith(c.otherId)} title={c.joints.length ? 'Add another joint' : 'Join these two'}>
+        <button
+          key={c.otherId}
+          className="list-row as-button"
+          disabled={c.state === 'overlapping'}
+          onClick={() => joinWith(c.otherId)}
+          title={c.state === 'overlapping' ? 'Passes through at an angle: move it clear first' : c.state === 'crossing' ? 'Join with a half lap' : c.joints.length ? 'Add another joint' : 'Join these two'}
+        >
           <span className="grow">{c.name}</span>
-          {c.joints.length ? (
+          {c.overlap ? (
+            <span className="danger-text small strong">Passes through</span>
+          ) : c.joints.length ? (
             <span className="ok-text small strong">{c.joints.map((t) => JOINT_SPECS[t as JointType]?.label ?? t).join(', ')}</span>
           ) : (
             <span className="act-text small strong">Not joined</span>
@@ -196,7 +205,7 @@ function SingleInspector({ id }: { id: string }) {
   };
   const euler = eulerDegFromQuat(inst.rotation);
   const look = def.kind === 'part' ? (MATERIALS[def.material] ?? MATERIALS.pine) : null;
-  const unjoined = contacts.find((c) => !c.joints.length);
+  const target = joinTarget(contacts);
 
   return (
     <>
@@ -326,9 +335,9 @@ function SingleInspector({ id }: { id: string }) {
         </section>
       </div>
       <div className="panel-foot stack">
-        {contacts.length > 0 && (
-          <button className="btn primary" onClick={() => joinWith((unjoined ?? contacts[0]).otherId)}>
-            <Icon name="join" /> Join to {(unjoined ?? contacts[0]).name}
+        {target && (
+          <button className="btn primary" onClick={() => joinWith(target.otherId)}>
+            <Icon name="join" /> Join to {target.name}
           </button>
         )}
         <button className="btn" onClick={makeComponentFromSelection}>
@@ -339,9 +348,50 @@ function SingleInspector({ id }: { id: string }) {
   );
 }
 
+/** Join / edit for exactly two selected pieces, depending on how they relate. */
+function PairActions({ pair }: { pair: PairStatus }) {
+  switch (pair.state) {
+    case 'joined':
+      return (
+        <>
+          <p className="hint">Joined. Edit the joint, or add another one (for example glue as well as screws).</p>
+          <button className="btn primary" onClick={() => editJoint(pair.jointIds[0])} data-testid="edit-joint">
+            <Icon name="edit" /> Edit joint
+          </button>
+          <button className="btn" onClick={startJoin}>
+            <Icon name="join" /> Add another joint
+          </button>
+        </>
+      );
+    case 'touching':
+    case 'crossing':
+      return (
+        <>
+          {pair.state === 'crossing' && <p className="hint">They pass through each other: a half lap notches both so they cross flush.</p>}
+          <button className="btn primary" onClick={startJoin}>
+            <Icon name="join" /> Join these two
+          </button>
+        </>
+      );
+    case 'overlapping':
+      return <p className="hint danger-text">They pass through each other at an angle and can't be joined. Move one clear, then drag it against the other.</p>;
+    case 'apart':
+      return (
+        <>
+          <p className="hint">Not touching. Drag one against the other (it snaps), or use Mate to place it exactly.</p>
+          <button className="btn" onClick={startMate}>
+            <Icon name="mate" /> Mate…
+          </button>
+        </>
+      );
+  }
+}
+
 function MultiInspector({ count }: { count: number }) {
-  useStore((s) => s.selection);
-  useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
+  const asmId = useContextAssemblyId();
+  const pair = useMemo(() => (selection.length === 2 ? pairStatus(project, asmId, selection[0], selection[1]) : null), [project, asmId, selection]);
   const hasComponent = selectionHasComponent();
   return (
     <>
@@ -351,11 +401,7 @@ function MultiInspector({ count }: { count: number }) {
       </div>
       <div className="panel-scroll">
         <section className="panel-section stack">
-          {count === 2 && (
-            <button className="btn primary" onClick={startJoin}>
-              <Icon name="join" /> Join these two
-            </button>
-          )}
+          {pair && <PairActions pair={pair} />}
           <button className="btn" onClick={makeComponentFromSelection}>
             <Icon name="component" /> Make component
           </button>

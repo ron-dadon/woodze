@@ -772,3 +772,22 @@ rotates (undone); a real click on the 3D view focuses it without a ring.
   (`workflow_run` after CI succeeds on `master`), so pull requests no
   longer list an always-skipped "Deploy to Cloudflare" check. The required
   check "Lint, typecheck, test, build" keeps its name.
+
+## Session 29 — UX review batch 1: overlaps and join state
+
+From an external UX review (Dec 2026). Verified each finding in the running
+app before fixing; this batch covers the build → join loop.
+
+* **Overlap detection** (`model/overlaps.ts`): oriented-box separating-axis
+  test, so parts crossing at any angle are caught. Contacts were only found
+  between parts square to each other, so a board turned 30° through a stool's
+  legs said "Not touching anything", and a square one said "Touching". Unjoined
+  overlaps are tinted red in the view (every level, live during mate / rotate
+  previews); joined pairs (half laps) are not flagged.
+* **Pair status** (`pairStatus` in `ui/joinLogic.ts`): joined / touching /
+  crossing / overlapping / apart, shared by the selection bar and inspector.
+  Two selected parts no longer always say "Ready to join": after a join they
+  say "Joined · Screws" with **Edit joint** (Add another joint in the
+  inspector); apart, Join is disabled with a hint to drag together or Mate.
+* One part: "Passes through …" warning in the bar; Contacts rows say so.
+* Disabled Join on the dark selection bar is a clear neutral, not dim orange.

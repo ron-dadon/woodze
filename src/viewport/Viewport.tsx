@@ -4,6 +4,7 @@ import { Grid, Line, OrbitControls } from '@react-three/drei';
 import { Box3 as TBox3, OrthographicCamera, PerspectiveCamera, Quaternion, Vector3, type Camera } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore, type ViewDir } from '../store/useStore';
+import { findOverlapsDeep } from '../model/overlaps';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
 import { RotateGizmo, rotateGizmoPointerDown } from './RotateGizmo';
@@ -29,6 +30,8 @@ const VIEW = {
   viewport: '#E8E3DA',
 } as const;
 
+const OVERLAP_RED = '#DC2626';
+
 type Emphasis = 'idle' | 'hover' | 'selected' | 'group' | 'a' | 'b';
 
 function PartMesh({
@@ -38,9 +41,12 @@ function PartMesh({
   xray,
   onHover,
   faintTint,
+  overlapping,
 }: {
   leaf: RenderLeaf;
   emphasis: Emphasis;
+  /** passes through another part it isn't joined to: tinted red */
+  overlapping?: boolean;
   /** while mating, tint the parts lightly so the picked faces stand out */
   faintTint?: boolean;
   dimmed: boolean;
@@ -67,8 +73,8 @@ function PartMesh({
   const material = useMemo(() => createWoodMaterial(), []);
   useEffect(() => () => material.dispose(), [material]);
   const look = MATERIALS[def.material] ?? MATERIALS.pine;
-  const tint = emphasis === 'a' ? VIEW.act : emphasis === 'b' ? VIEW.assist : null;
-  updateWoodMaterial(material, look, { tint, tintAmt: faintTint ? 0.08 : 0.22, opacity: dimmed ? 0.18 : xray ? 0.35 : 1 });
+  const tint = emphasis === 'a' ? VIEW.act : emphasis === 'b' ? VIEW.assist : overlapping ? OVERLAP_RED : null;
+  updateWoodMaterial(material, look, { tint, tintAmt: faintTint ? 0.08 : overlapping && !(emphasis === 'a' || emphasis === 'b') ? 0.4 : 0.22, opacity: dimmed ? 0.18 : xray ? 0.35 : 1 });
 
   // Foundations › Viewport states: hairline idle, 2px ink hover, orange selected
   // (drawn through other parts), orange / blue for join A / B.
@@ -446,6 +452,11 @@ function Scene() {
     [project, contextPath, selection],
   );
   const ctxPrefix = contextPath.join('/');
+  // parts passing through each other without a joint, at every level
+  const overlapKeys = useMemo(
+    () => new Set(findOverlapsDeep(renderProject, renderProject.rootId).flatMap((o) => [o.a.join('/'), o.b.join('/')])),
+    [renderProject],
+  );
   // joint hovered in the joints list (not while joining / mating)
   const hoverJoint = useMemo(() => {
     if (!hoverJointId || join || mate) return null;
@@ -498,7 +509,7 @@ function Scene() {
                   : 'idle';
         // while a joint is hovered in the list, see through everything else
         const seeThrough = xray || (!!hoverJoint && leaf.key !== aKey && leaf.key !== bKey);
-        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={seeThrough} onHover={setHover} faintTint={!!mate} />;
+        return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={seeThrough} onHover={setHover} faintTint={!!mate} overlapping={!drag && overlapKeys.has(leaf.key)} />;
       })}
       {data.fasteners.map((f) => (
         <FastenerMesh key={f.key} f={f} focus={!!hoverJoint && f.jointId === hoverJoint.id && f.key.startsWith(`${ctxPrefix}:`)} />
