@@ -108,6 +108,8 @@ interface State {
   /** signed in: units new projects start in (account settings); null = mm */
   unitPref: Units | null;
   toasts: Toast[];
+  /** a newer version of the app has been deployed since this tab loaded */
+  updateAvailable: boolean;
   /** bumps when the camera should frame the scene */
   frameRequest: number;
 
@@ -155,6 +157,7 @@ export const useStore = create<State>((set, get) => ({
   customFasteners: [],
   unitPref: null,
   toasts: [],
+  updateAvailable: false,
   frameRequest: 0,
 
   commit(next, selection) {

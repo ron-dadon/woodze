@@ -1,10 +1,46 @@
 /** Toasts and keyboard shortcuts (keyboard is optional — everything is also on screen). */
 import { useEffect } from 'react';
 import { useStore } from '../store/useStore';
-import { deleteSelection, duplicateSelection, exitContext, rotateSelection, selectAll } from './actions';
+import { deleteSelection, duplicateSelection, exitContext, exportProject, rotateSelection, selectAll } from './actions';
+import { refreshNow } from './staleBuild';
 import { joinFromSelection } from './Workspace';
 import { enterComponent } from '../viewport/interaction';
 import { applyMate, closeMate, startMate } from './mateLogic';
+
+/**
+ * A newer Woodze is live: stays until the page is refreshed. Signed in, the
+ * project is saved first; signed out with changes, it offers Export first.
+ */
+export function UpdateBanner() {
+  const available = useStore((s) => s.updateAvailable);
+  const losesWork = useStore((s) => !s.auth.user && s.saveState !== 'saved');
+  const signedIn = useStore((s) => !!s.auth.user);
+  if (!available) return null;
+  const refresh = () => {
+    if (losesWork && !window.confirm('Your project has changes that aren’t exported and will be lost. Refresh anyway?')) return;
+    void refreshNow();
+  };
+  return (
+    <div className="update-banner" role="status" data-testid="update-banner">
+      <span className="grow">
+        <b>A new version of Woodze is available.</b>{' '}
+        {losesWork
+          ? 'Export your project, then refresh to keep working.'
+          : signedIn
+            ? 'Refresh to keep working — your project is saved first.'
+            : 'Refresh to keep working.'}
+      </span>
+      {losesWork && (
+        <button className="btn small" onClick={exportProject} data-testid="update-export">
+          Export
+        </button>
+      )}
+      <button className="btn small primary" onClick={refresh} data-testid="update-refresh">
+        Refresh
+      </button>
+    </div>
+  );
+}
 
 /** `inStage`: in the editor, above the selection bar, clear of the view buttons. */
 export function Toasts({ inStage = false }: { inStage?: boolean }) {

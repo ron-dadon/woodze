@@ -5,6 +5,7 @@
  */
 import { useStore } from '../store/useStore';
 import { flushSave, signedIn } from '../persistence/autosave';
+import { markUpdateAvailable } from './updateCheck';
 
 const KEY = 'woodze.reloadedForUpdate';
 
@@ -17,6 +18,7 @@ export function isStaleChunkError(e: unknown): boolean {
 /** Reload to the new version, unless that would lose work or we just did. */
 export async function reloadForNewVersion(retryHint: string): Promise<void> {
   const s = useStore.getState();
+  markUpdateAvailable();
   let recent = false;
   try {
     recent = Date.now() - Number(sessionStorage.getItem(KEY) ?? 0) < 30_000;
@@ -24,7 +26,7 @@ export async function reloadForNewVersion(retryHint: string): Promise<void> {
     /* storage blocked */
   }
   // signed out, unsaved changes live only in this tab: never reload them away
-  const wouldLoseWork = !signedIn() && s.saveState !== 'saved';
+  const wouldLoseWork = refreshLosesWork();
   if (recent || wouldLoseWork) {
     s.toast(
       wouldLoseWork
@@ -35,10 +37,20 @@ export async function reloadForNewVersion(retryHint: string): Promise<void> {
     return;
   }
   s.toast('Woodze was updated — reloading to get the new version…');
+  await refreshNow(retryHint);
+}
+
+/** True when refreshing would throw away changes that exist only in this tab. */
+export function refreshLosesWork(): boolean {
+  return !signedIn() && useStore.getState().saveState !== 'saved';
+}
+
+/** Save (signed in), then reload to the deployed version. */
+export async function refreshNow(hint = ''): Promise<void> {
   await flushSave().catch(() => undefined);
   try {
     sessionStorage.setItem(KEY, String(Date.now()));
-    sessionStorage.setItem(`${KEY}.hint`, retryHint);
+    sessionStorage.setItem(`${KEY}.hint`, hint);
   } catch {
     /* storage blocked */
   }
@@ -51,7 +63,7 @@ export function announceUpdateReload(): void {
     const hint = sessionStorage.getItem(`${KEY}.hint`);
     if (hint === null) return;
     sessionStorage.removeItem(`${KEY}.hint`);
-    useStore.getState().toast(`Updated to the latest Woodze. ${hint}`);
+    useStore.getState().toast(`Updated to the latest Woodze.${hint ? ` ${hint}` : ''}`);
   } catch {
     /* storage blocked */
   }
