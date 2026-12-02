@@ -234,7 +234,8 @@ code {
   font-family: var(--font-display);
   font-size: 18px;
 }
-.show-narrow {
+.show-narrow,
+.show-phone {
   display: none !important;
 }
 
@@ -1018,6 +1019,38 @@ select {
 }
 .context-banner b {
   color: var(--ink);
+}
+.context-banner > svg,
+.context-banner .btn {
+  flex: none;
+}
+.context-banner .cb-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* narrow screens: Mate / Make component actions while the panel is shut */
+.flow-bar {
+  margin: 0 auto;
+}
+.flow-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 8px 0 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.flow-title span {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-title small {
+  color: rgba(255, 255, 255, 0.65);
+  white-space: nowrap;
 }
 .context-banner .btn {
   border-radius: 20px;
@@ -1843,6 +1876,11 @@ select {
 }
 
 /* ---------------------------------------------------------------- tablet portrait / small laptop */
+@media (max-width: 380px) {
+  .hide-tiny {
+    display: none;
+  }
+}
 @media (max-width: 1100px) {
   .editor.joining {
     grid-template-columns: var(--rail-w) minmax(0, 1fr) 400px;
@@ -2050,8 +2088,42 @@ select {
   .stock-grid.three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  /* logo + account on the first line, New project + Import below */
   .pp-header {
     flex-wrap: wrap;
+    row-gap: 16px;
+  }
+  .pp-header::after {
+    content: '';
+    flex-basis: 100%;
+    order: 3;
+  }
+  .pp-header .pp-new {
+    order: 4;
+    flex: 1 1 auto;
+  }
+  .pp-header .pp-import {
+    order: 5;
+  }
+  .show-phone {
+    display: flex !important;
+  }
+  /* editing-a-component banner: full width under the top edge, clear of the view buttons */
+  .ov-top-center {
+    left: 8px;
+    right: 76px;
+    top: 8px;
+    transform: none;
+    max-width: none;
+    display: flex;
+  }
+  .context-banner {
+    max-width: 100%;
+    height: 48px;
+  }
+  .ov-top-center:has(.context-banner) ~ .ov-top-left,
+  .ov-top-left:has(~ .ov-top-center .context-banner) {
+    top: 64px;
   }
   .side-panel {
     width: 100%;

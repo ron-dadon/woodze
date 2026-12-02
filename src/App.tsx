@@ -9,6 +9,7 @@ import { Toasts, useShortcuts } from './ui/Shell';
 import { useStore } from './store/useStore';
 import { startRouting } from './ui/routing';
 import { initPersistence } from './persistence/autosave';
+import { announceUpdateReload } from './ui/staleBuild';
 
 const NARROW = '(max-width: 900px)';
 
@@ -44,6 +45,7 @@ export default function App() {
     void initPersistence().then(() => {
       startRouting();
       setReady(true);
+      announceUpdateReload();
     });
   }, []);
 
@@ -52,7 +54,10 @@ export default function App() {
     () =>
       useStore.subscribe((s, prev) => {
         if (!window.matchMedia(NARROW).matches) return;
-        if ((s.join && !prev.join) || (s.makeComponent && !prev.makeComponent) || (s.mate && !prev.mate)) useStore.setState({ rightOpen: true });
+        // Mate and Make component pick by tapping the model: keep the sheet shut
+        // (the flow bar at the bottom has Options / Apply / Cancel)
+        if (s.join && !prev.join) useStore.setState({ rightOpen: true });
+        else if ((s.makeComponent && !prev.makeComponent) || (s.mate && !prev.mate)) useStore.setState({ rightOpen: false });
         if ((!s.join && prev.join) || (!s.makeComponent && prev.makeComponent) || (!s.mate && prev.mate)) useStore.setState({ rightOpen: false });
       }),
     [],

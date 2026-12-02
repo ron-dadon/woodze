@@ -10,7 +10,7 @@ import { prettyLength } from '../model/units';
 import type { AssemblyDef, Project, Units } from '../model/types';
 import { renameProject, setUnits } from '../model/project';
 import type { SnapGuide } from '../model/snapping';
-import { closeMate, startMate } from './mateLogic';
+import { applyMate, closeMate, mateOutcome, startMate } from './mateLogic';
 import { Icon, ProjectionIcon, ViewIcon } from './Icon';
 import { Segmented, TextInput } from './controls';
 import { buildSceneData } from '../viewport/sceneData';
@@ -26,6 +26,7 @@ import {
   goToProjects,
   joinWith,
   makeComponentFromSelection,
+  commitMakeComponent,
   canMakeComponent,
   rotateSelection,
   selectConnected,
@@ -121,6 +122,7 @@ export function Header() {
           <Icon name="redo" size={22} />
         </button>
         <Segmented
+          className="hide-phone"
           label="Units"
           value={units}
           options={[
@@ -139,14 +141,14 @@ export function Header() {
         <button className="btn show-narrow" aria-expanded={rightOpen} onClick={() => s().set({ rightOpen: !rightOpen })} data-testid="toggle-inspector">
           <Icon name="panel" /> <span className="hide-phone">Details</span>
         </button>
-        <MoreMenu signIn={!signedIn && googleReady} />
+        <MoreMenu signIn={!signedIn && googleReady} units={units} />
       </div>
     </header>
   );
 }
 
 /** Narrow screens: what the header has no room for (Export, Sign in). */
-function MoreMenu({ signIn }: { signIn: boolean }) {
+function MoreMenu({ signIn, units }: { signIn: boolean; units: Units }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useMenu(open, () => setOpen(false), ref);
@@ -161,6 +163,24 @@ function MoreMenu({ signIn }: { signIn: boolean }) {
       </button>
       {open && (
         <div className="menu right" role="menu" aria-label="More">
+          {/* phones: the units toggle moves here to give the project name room */}
+          {(['in', 'mm'] as const).map((u) => (
+            <button
+              key={u}
+              role="menuitemradio"
+              aria-checked={units === u}
+              className="show-phone"
+              onClick={pick(() => {
+                const st = useStore.getState();
+                st.commit(setUnits(st.project, u));
+                rememberUnits(u);
+              })}
+              data-testid={`menu-units-${u}`}
+            >
+              <Icon name={units === u ? 'check' : 'blank'} /> {u === 'in' ? 'Inches' : 'Millimetres'}
+            </button>
+          ))}
+          <div className="menu-sep show-phone" />
           <button role="menuitem" onClick={pick(exportProject)} data-testid="menu-export">
             <Icon name="export" /> Export file
           </button>
@@ -470,6 +490,48 @@ const PAIR_SUMMARY: Record<PairStatus['state'], (p: PairStatus, asm: AssemblyDef
   overlapping: () => ({ text: 'Passing through each other · move them apart', warn: true }),
   apart: () => ({ text: 'Not touching · drag together or use Mate' }),
 };
+
+/**
+ * Narrow screens: Mate and Make component need taps on the model, so their
+ * panel starts closed and this bar carries the finish / cancel actions, with
+ * a button to open the panel for the options.
+ */
+function FlowBar() {
+  const mate = useStore((s) => s.mate);
+  const project = useStore((s) => s.project);
+  const selCount = useStore((s) => s.selection.length);
+  const rightOpen = useStore((s) => s.rightOpen);
+  const asmId = useContextAssemblyId();
+  const canMate = useMemo(() => !!mate && !!mateOutcome(project, asmId, mate), [project, asmId, mate]);
+  if (rightOpen) return null;
+  const open = () => useStore.getState().set({ rightOpen: true });
+  const cancel = mate ? closeMate : () => useStore.getState().set({ makeComponent: null });
+  const title = mate ? 'Mate' : 'Make component';
+  const sub = mate ? `${mate.picks.length} of 2 picked` : `${selCount} ${selCount === 1 ? 'part' : 'parts'}`;
+  return (
+    <div className="sel-toolbar flow-bar show-narrow" role="toolbar" aria-label={`${title} actions`} data-testid="flow-bar">
+      <button aria-label="Cancel" title="Cancel" onClick={cancel} data-testid="flow-cancel">
+        <Icon name="close" />
+      </button>
+      <div className="flow-title">
+        <span>{title}</span>
+        <small>{sub}</small>
+      </div>
+      <button className="sel-secondary" onClick={open} aria-label="Options" data-testid="flow-options">
+        <Icon name="panel" /> <span className="hide-tiny">Options</span>
+      </button>
+      {mate ? (
+        <button className="sel-primary" disabled={!canMate} onClick={applyMate} data-testid="flow-apply">
+          Apply
+        </button>
+      ) : (
+        <button className="sel-primary" disabled={!selCount} onClick={commitMakeComponent} data-testid="flow-apply">
+          Create
+        </button>
+      )}
+    </div>
+  );
+}
 
 function SelectionToolbar() {
   const selection = useStore((s) => s.selection);
@@ -806,8 +868,9 @@ function ContextBanner() {
   return (
     <div className="context-banner">
       <Icon name="component" />
-      <span>
-        Editing <b>{names.join(' › ')}</b> — changes apply to every copy
+      <span className="cb-text">
+        Editing <b>{names.join(' › ')}</b>
+        <span className="hide-narrow"> — changes apply to every copy</span>
       </span>
       <button className="btn primary small" onClick={() => exitContext(contextPath.length)} data-testid="exit-context">
         Done
@@ -902,7 +965,7 @@ export function ViewportOverlays() {
           <span>Parts slide on the floor · drag one over another to set it on top · Alt + drag moves up / down · double-tap a component to edit it</span>
         </div>
       )}
-      <div className="ov-bottom" ref={bottom}>{join ? <ContactStrip /> : !make && !mate && <SelectionToolbar />}</div>
+      <div className="ov-bottom" ref={bottom}>{join ? <ContactStrip /> : mate || make ? <FlowBar /> : <SelectionToolbar />}</div>
     </>
   );
 }

@@ -195,6 +195,7 @@ export function Segmented<T extends string | number>({
   label,
   mono,
   testIdPrefix,
+  className,
 }: {
   options: { value: T; label: ReactNode }[];
   value: T;
@@ -202,9 +203,10 @@ export function Segmented<T extends string | number>({
   label: string;
   mono?: boolean;
   testIdPrefix?: string;
+  className?: string;
 }) {
   return (
-    <div className={`segmented ${mono ? 'mono' : ''}`} role="radiogroup" aria-label={label}>
+    <div className={`segmented ${mono ? 'mono' : ''} ${className ?? ''}`} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={String(o.value)}
