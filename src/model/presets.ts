@@ -3,7 +3,9 @@ import type { PartType } from './types';
 export interface Preset {
   id: string;
   label: string;
-  group: 'Dimensional lumber' | 'Boards (1x)' | 'Sheet goods';
+  group: 'Dimensional lumber' | 'Boards (1x)' | 'Construction timber' | 'Planed boards' | 'Sheet goods';
+  /** which stock list it's offered in: US nominal sizes in inches, metric sizes in mm, sheets in both */
+  system?: 'imperial' | 'metric';
   partType: PartType;
   /** actual (not nominal) dimensions in mm */
   thickness: number;
@@ -17,23 +19,61 @@ export interface Preset {
  * 2x4 is really 1.5" x 3.5" (38 x 89 mm).
  */
 export const PRESETS: Preset[] = [
-  { id: '2x2', label: '2x2', group: 'Dimensional lumber', partType: 'board', thickness: 38, width: 38, length: 900, material: 'pine' },
-  { id: '2x3', label: '2x3', group: 'Dimensional lumber', partType: 'board', thickness: 38, width: 64, length: 900, material: 'pine' },
-  { id: '2x4', label: '2x4', group: 'Dimensional lumber', partType: 'board', thickness: 38, width: 89, length: 900, material: 'pine' },
-  { id: '2x6', label: '2x6', group: 'Dimensional lumber', partType: 'board', thickness: 38, width: 140, length: 900, material: 'pine' },
-  { id: '2x8', label: '2x8', group: 'Dimensional lumber', partType: 'board', thickness: 38, width: 184, length: 900, material: 'pine' },
-  { id: '4x4', label: '4x4', group: 'Dimensional lumber', partType: 'board', thickness: 89, width: 89, length: 900, material: 'pine' },
-  { id: '1x2', label: '1x2', group: 'Boards (1x)', partType: 'board', thickness: 19, width: 38, length: 600, material: 'pine' },
-  { id: '1x3', label: '1x3', group: 'Boards (1x)', partType: 'board', thickness: 19, width: 64, length: 600, material: 'pine' },
-  { id: '1x4', label: '1x4', group: 'Boards (1x)', partType: 'board', thickness: 19, width: 89, length: 600, material: 'pine' },
-  { id: '1x6', label: '1x6', group: 'Boards (1x)', partType: 'board', thickness: 19, width: 140, length: 600, material: 'pine' },
-  { id: '1x8', label: '1x8', group: 'Boards (1x)', partType: 'board', thickness: 19, width: 184, length: 600, material: 'pine' },
-  { id: '1x12', label: '1x12', group: 'Boards (1x)', partType: 'board', thickness: 19, width: 286, length: 600, material: 'pine' },
+  { id: '2x2', label: '2x2', group: 'Dimensional lumber', system: 'imperial', partType: 'board', thickness: 38, width: 38, length: 914.4, material: 'pine' },
+  { id: '2x3', label: '2x3', group: 'Dimensional lumber', system: 'imperial', partType: 'board', thickness: 38, width: 64, length: 914.4, material: 'pine' },
+  { id: '2x4', label: '2x4', group: 'Dimensional lumber', system: 'imperial', partType: 'board', thickness: 38, width: 89, length: 914.4, material: 'pine' },
+  { id: '2x6', label: '2x6', group: 'Dimensional lumber', system: 'imperial', partType: 'board', thickness: 38, width: 140, length: 914.4, material: 'pine' },
+  { id: '2x8', label: '2x8', group: 'Dimensional lumber', system: 'imperial', partType: 'board', thickness: 38, width: 184, length: 914.4, material: 'pine' },
+  { id: '4x4', label: '4x4', group: 'Dimensional lumber', system: 'imperial', partType: 'board', thickness: 89, width: 89, length: 914.4, material: 'pine' },
+  { id: '1x2', label: '1x2', group: 'Boards (1x)', system: 'imperial', partType: 'board', thickness: 19, width: 38, length: 609.6, material: 'pine' },
+  { id: '1x3', label: '1x3', group: 'Boards (1x)', system: 'imperial', partType: 'board', thickness: 19, width: 64, length: 609.6, material: 'pine' },
+  { id: '1x4', label: '1x4', group: 'Boards (1x)', system: 'imperial', partType: 'board', thickness: 19, width: 89, length: 609.6, material: 'pine' },
+  { id: '1x6', label: '1x6', group: 'Boards (1x)', system: 'imperial', partType: 'board', thickness: 19, width: 140, length: 609.6, material: 'pine' },
+  { id: '1x8', label: '1x8', group: 'Boards (1x)', system: 'imperial', partType: 'board', thickness: 19, width: 184, length: 609.6, material: 'pine' },
+  { id: '1x12', label: '1x12', group: 'Boards (1x)', system: 'imperial', partType: 'board', thickness: 19, width: 286, length: 609.6, material: 'pine' },
+  // metric (Europe, UK, Australia…): sold by actual planed size, labelled thickness × width
+  ...([
+    [45, 45],
+    [45, 70],
+    [45, 95],
+    [45, 120],
+    [45, 145],
+    [45, 195],
+    [70, 70],
+    [95, 95],
+  ] as const).map(([t, w]): Preset => ({ id: `m${t}x${w}`, label: `${t}×${w}`, group: 'Construction timber', system: 'metric', partType: 'board', thickness: t, width: w, length: 900, material: 'pine' })),
+  ...([
+    [18, 44],
+    [18, 68],
+    [18, 94],
+    [18, 144],
+    [18, 194],
+    [21, 95],
+    [27, 95],
+  ] as const).map(([t, w]): Preset => ({ id: `m${t}x${w}`, label: `${t}×${w}`, group: 'Planed boards', system: 'metric', partType: 'board', thickness: t, width: w, length: 600, material: 'pine' })),
   { id: 'ply18', label: 'Plywood 18 mm (3/4")', group: 'Sheet goods', partType: 'panel', thickness: 18, width: 400, length: 600, material: 'plywood' },
   { id: 'ply12', label: 'Plywood 12 mm (1/2")', group: 'Sheet goods', partType: 'panel', thickness: 12, width: 400, length: 600, material: 'plywood' },
   { id: 'ply6', label: 'Plywood 6 mm (1/4")', group: 'Sheet goods', partType: 'panel', thickness: 6, width: 400, length: 600, material: 'plywood' },
   { id: 'mdf18', label: 'MDF 18 mm', group: 'Sheet goods', partType: 'panel', thickness: 18, width: 400, length: 600, material: 'mdf' },
 ];
+
+/** The stock offered for the project's units: US nominal sizes for inches, metric sizes for mm. */
+export function presetsFor(units: 'mm' | 'in'): Preset[] {
+  const want = units === 'in' ? 'imperial' : 'metric';
+  return PRESETS.filter((p) => !p.system || p.system === want);
+}
+
+/** A sheet's name in the project's units: "Plywood 18 mm" in mm, "Plywood 3/4"" in inches. */
+export function sheetLabel(p: Preset, units: 'mm' | 'in'): string {
+  const m = /^(.*?) [\d.]+ mm \((.+)\)$/.exec(p.label);
+  if (!m) return p.label.split(' (')[0];
+  return units === 'in' ? `${m[1]} ${m[2]}` : `${m[1]} ${p.label.match(/[\d.]+ mm/)![0]}`;
+}
+
+/** The stock the New part dialog starts on. */
+export function defaultPresetId(units: 'mm' | 'in'): string {
+  return units === 'in' ? '2x4' : 'm45x95';
+}
 
 /**
  * Each material is three flat tones (top / side / front faces) plus a hairline

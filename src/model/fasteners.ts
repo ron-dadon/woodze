@@ -114,6 +114,8 @@ export const customFastenerSchema = z.object({
 
 export const userSettingsSchema = z.object({
   fasteners: z.array(customFastenerSchema).max(200).default([]),
+  /** units new projects start in (the last ones chosen) */
+  units: z.enum(['mm', 'in']).optional(),
 });
 
 export type UserSettings = z.infer<typeof userSettingsSchema>;

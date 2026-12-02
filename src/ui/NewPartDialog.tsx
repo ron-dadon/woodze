@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from './a11y';
 import { useStore } from '../store/useStore';
-import { MATERIALS, PRESETS, type Preset } from '../model/presets';
+import { defaultPresetId, MATERIALS, PRESETS, presetsFor, sheetLabel, type Preset } from '../model/presets';
 import { prettyLength } from '../model/units';
 import type { PartType } from '../model/types';
 import { Icon } from './Icon';
@@ -50,7 +50,10 @@ export function NewPartDialog() {
   const open = useStore((s) => s.newPartOpen);
   const units = useStore((s) => s.project.units);
   const set = useStore((s) => s.set);
-  const [d, setD] = useState<Draft>(() => fromPreset(PRESETS.find((p) => p.id === '2x4')!));
+  const [d, setD] = useState<Draft>(() => fromPreset(PRESETS.find((p) => p.id === defaultPresetId(units))!));
+  // the stock list follows the units: start over on the default when the chosen stock isn't offered
+  const offered = presetsFor(units);
+  if (d.presetId && !offered.some((p) => p.id === d.presetId)) setD(fromPreset(PRESETS.find((p) => p.id === defaultPresetId(units))!, { qty: d.qty }));
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && set({ newPartOpen: false });
@@ -61,8 +64,8 @@ export function NewPartDialog() {
   useDialogFocus(open, dialogRef);
   if (!open) return null;
 
-  const boards = PRESETS.filter((p) => p.partType === 'board');
-  const sheets = PRESETS.filter((p) => p.partType === 'panel');
+  const boards = offered.filter((p) => p.partType === 'board');
+  const sheets = offered.filter((p) => p.partType === 'panel');
   const preset = PRESETS.find((p) => p.id === d.presetId);
   const locked = !!preset && !d.unlocked;
   const look = MATERIALS[d.material] ?? MATERIALS.pine;
@@ -92,12 +95,12 @@ export function NewPartDialog() {
         </div>
         <div className="dialog-body np-body">
           <div className="np-stock">
-            <SectionTitle>Boards · nominal → actual</SectionTitle>
+            <SectionTitle>{units === 'in' ? 'Boards · nominal → actual' : 'Boards · thickness × width, mm'}</SectionTitle>
             <div className="stock-grid three" role="radiogroup" aria-label="Board stock">
               {boards.map((p) => (
                 <button key={p.id} role="radio" aria-checked={d.presetId === p.id} className="stock" onClick={() => setD(fromPreset(p, d))} data-testid={`preset-${p.id}`}>
                   <span className="strong">{p.label}</span>
-                  <span className="mono tiny soft">{actual(p, units)}</span>
+                  {p.system === 'imperial' && <span className="mono tiny soft">{actual(p, units)}</span>}
                 </button>
               ))}
             </div>
@@ -105,7 +108,7 @@ export function NewPartDialog() {
             <div className="stock-grid two" role="radiogroup" aria-label="Sheet stock">
               {sheets.map((p) => (
                 <button key={p.id} role="radio" aria-checked={d.presetId === p.id} className="stock" onClick={() => setD(fromPreset(p, d))} data-testid={`preset-${p.id}`}>
-                  <span className="strong">{p.label.split(' (')[0]}</span>
+                  <span className="strong">{sheetLabel(p, units)}</span>
                   <span className="mono tiny soft">{prettyLength(p.thickness, units)} thick</span>
                 </button>
               ))}

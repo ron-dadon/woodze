@@ -99,7 +99,7 @@ describe('spacing notes', () => {
     const [n] = spacingNotes(strip, { ...base, inset: 200 }, fmt, 'screws');
     expect(n.level).toBe('warn');
     expect(n.text).toBe(
-      'Edge inset: a 200 mm edge inset on each side doesn’t fit on this 324 mm-long face. So the screws are spaced evenly instead: 54 mm from each end, 108 mm apart.',
+      'Inset from ends: 200 mm in from each end doesn’t fit on this 324 mm-long face. So the screws are spaced evenly instead: 54 mm from each end, 108 mm apart.',
     );
   });
 

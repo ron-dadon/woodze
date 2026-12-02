@@ -13,6 +13,7 @@ import { devSignIn, getAuth, listCloudProjects, loadCloudProject, loadSettings, 
 import type { CatalogFastener } from '../model/fasteners';
 import { validateProject } from '../model/projectSchema';
 import { createProject } from '../model/project';
+import type { Units } from '../model/types';
 import { buildExampleProject } from '../model/example';
 import { parsePath, pathFor } from './route';
 
@@ -21,7 +22,10 @@ const DEBOUNCE_MS = 800;
 /** Grab a small JPEG of the 3D viewport (canvas uses preserveDrawingBuffer). */
 export function captureThumb(): string | undefined {
   try {
-    if (useStore.getState().screen !== 'editor') return undefined;
+    const st = useStore.getState();
+    if (st.screen !== 'editor') return undefined;
+    // a selection would be in the picture (orange outline): keep the stored thumbnail
+    if (st.selection.length || st.join || st.mate || st.hoverJoint) return undefined;
     const src = document.querySelector<HTMLCanvasElement>('.viewport canvas');
     if (!src || !src.width || !src.height) return undefined;
     const W = 360;
@@ -74,7 +78,7 @@ async function start(): Promise<void> {
   if (auth.user)
     // account settings (custom fasteners) load alongside; a failure only loses them for now
     void loadSettings()
-      .then((st) => useStore.setState({ customFasteners: st.fasteners }))
+      .then((st) => useStore.setState({ customFasteners: st.fasteners, unitPref: st.units ?? null }))
       .catch((e) => console.error(e));
   if (auth.user) {
     try {
@@ -239,6 +243,19 @@ export async function signOutAndReload() {
   window.location.assign('/');
 }
 
+/** The whole settings document (PUT replaces it), from the store. */
+function saveAccountSettings(): Promise<void> {
+  const s = useStore.getState();
+  return saveSettings({ fasteners: s.customFasteners.map((f) => ({ ...f, custom: true as const })), units: s.unitPref ?? undefined });
+}
+
+/** Signed in: new projects start in the units chosen last (saved to the account). */
+export function rememberUnits(units: Units): void {
+  if (!signedIn() || useStore.getState().unitPref === units) return;
+  useStore.setState({ unitPref: units });
+  void saveAccountSettings().catch((e) => console.error(e));
+}
+
 /**
  * Replace the user's custom fasteners: saved to the account when signed in
  * (kept for this session either way).
@@ -248,7 +265,7 @@ export async function setCustomFasteners(list: CatalogFastener[]): Promise<void>
   useStore.setState({ customFasteners: list });
   if (!signedIn()) return;
   try {
-    await saveSettings({ fasteners: list.map((f) => ({ ...f, custom: true as const })) });
+    await saveAccountSettings();
   } catch (e) {
     useStore.setState({ customFasteners: before });
     useStore.getState().toast(`Couldn’t save your fastener: ${(e as Error).message}`, 'error');

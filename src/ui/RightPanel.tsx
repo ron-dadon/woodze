@@ -7,7 +7,7 @@ import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
 import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
-import { evaluateJoint, fastenerBite, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
+import { evaluateJoint, fastenerBite, jointAdvice, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
 import type { AssemblyDef, Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
@@ -21,6 +21,8 @@ import {
   deleteJoint,
   deleteSelection,
   duplicateSelection,
+  editJoint,
+  joinTarget,
   makeSelectionUnique,
   selectionHasComponent,
   explodeSelection,
@@ -31,35 +33,37 @@ import {
   startJoin,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { applyJoinRequest, candidatePairs, jointOptions, requestContext, swapRequest } from './joinLogic';
+import { applyJoinRequest, candidatePairs, jointOptions, pairStatus, requestContext, swapRequest, type PairStatus } from './joinLogic';
 import { recallParams } from '../model/joinMemory';
 import { downloadCutListPdf } from './cutlistPdf';
 import { fastenersFor, fastenerTypeFor, matchFastener, type CatalogFastener, type FastenerType } from '../model/fasteners';
 import { setCustomFasteners } from '../persistence/autosave';
 import { buildSceneData } from '../viewport/sceneData';
-import { applyMate, closeMate, mateBlocked, mateOutcome, swapMatePicks } from './mateLogic';
+import { applyMate, closeMate, mateBlocked, mateOutcome, startMate, swapMatePicks } from './mateLogic';
 import type { MateType } from '../model/mate';
 import { mateTypesFor } from '../model/mate';
 import type { MatePick } from '../store/useStore';
 import { suggestedJointType } from '../model/joints';
+import { displayName, pathLabel } from '../model/names';
+import { describeOrientation } from '../model/angles';
 
 /** ± step: 1 mm or ⅛″; with Shift 10 mm or 1″ (a whole inch reads better than 1¼″). */
 const nudge = (units: Units, multiplier = 1) =>
   units === 'in' ? (multiplier > 1 ? 25.4 : 25.4 / 8) : multiplier;
 
+/** "#3 of 4 · " when siblings share this one's name (see model/names.ts), else "". */
+function copyNumber(project: Project, asmId: string, id: string): string {
+  const m = / #(\d+)$/.exec(displayName(project, asmId, id));
+  if (!m) return '';
+  const asm = getAssembly(project, asmId);
+  const inst = asm.children.find((c) => c.id === id)!;
+  const base = inst.name ?? project.definitions[inst.defId]?.name;
+  const total = asm.children.filter((c) => (c.name ?? project.definitions[c.defId]?.name) === base).length;
+  return `#${m[1]} of ${total} · `;
+}
+
 function pathName(project: Project, asmId: string, path: string[]) {
-  const names: string[] = [];
-  let a = asmId;
-  for (const id of path) {
-    const asm = project.definitions[a];
-    if (!asm || asm.kind !== 'assembly') break;
-    const inst = asm.children.find((c) => c.id === id);
-    const def = inst && project.definitions[inst.defId];
-    if (!def) break;
-    names.push(inst?.name ?? def.name);
-    a = def.id;
-  }
-  return names.join(' › ');
+  return pathLabel(project, asmId, path);
 }
 
 // ------------------------------------------------------------------ joints list
@@ -77,8 +81,7 @@ function JointList({ filter }: { filter?: string }) {
   // fastener clashes, per joint at this level
   const scene = useMemo(() => buildSceneData(project, contextPath, null), [project, contextPath]);
   if (!joints.length) return <p className="empty">No joints yet.</p>;
-  const edit = (j: Joint) =>
-    set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
+  const edit = (j: Joint) => editJoint(j.id);
   return (
     <div className="list-card">
       {joints.map((j) => {
@@ -100,7 +103,13 @@ function JointList({ filter }: { filter?: string }) {
             data-testid={clashes ? 'joint-clash' : 'joint-row'}
             // highlight the joint's parts and hardware in the view
             onPointerEnter={(e) => e.pointerType === 'mouse' && set({ hoverJoint: j.id })}
-            onPointerLeave={() => useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
+            // touch / pen: tap a row to show that joint in the view, tap again to stop
+            // (a mouse already shows it on hover)
+            onPointerUp={(e) => {
+              if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return;
+              set({ hoverJoint: useStore.getState().hoverJoint === j.id ? null : j.id });
+            }}
             onFocus={() => set({ hoverJoint: j.id })}
             onBlur={() => useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
           >
@@ -162,9 +171,17 @@ function Contacts({ id }: { id: string }) {
   return (
     <div className="list-card">
       {contacts.map((c) => (
-        <button key={c.otherId} className="list-row as-button" onClick={() => joinWith(c.otherId)} title={c.joints.length ? 'Add another joint' : 'Join these two'}>
+        <button
+          key={c.otherId}
+          className="list-row as-button"
+          disabled={c.state === 'overlapping'}
+          onClick={() => joinWith(c.otherId)}
+          title={c.state === 'overlapping' ? 'Passes through at an angle: move it clear first' : c.state === 'crossing' ? 'Join with a half lap' : c.joints.length ? 'Add another joint' : 'Join these two'}
+        >
           <span className="grow">{c.name}</span>
-          {c.joints.length ? (
+          {c.overlap ? (
+            <span className="danger-text small strong">Passes through</span>
+          ) : c.joints.length ? (
             <span className="ok-text small strong">{c.joints.map((t) => JOINT_SPECS[t as JointType]?.label ?? t).join(', ')}</span>
           ) : (
             <span className="act-text small strong">Not joined</span>
@@ -196,7 +213,7 @@ function SingleInspector({ id }: { id: string }) {
   };
   const euler = eulerDegFromQuat(inst.rotation);
   const look = def.kind === 'part' ? (MATERIALS[def.material] ?? MATERIALS.pine) : null;
-  const unjoined = contacts.find((c) => !c.joints.length);
+  const target = joinTarget(contacts);
 
   return (
     <>
@@ -211,6 +228,7 @@ function SingleInspector({ id }: { id: string }) {
         <div className="col grow min0">
           <TextInput className="title-input" value={def.name} ariaLabel="Name" onCommit={(v) => commit(renameDefinition(p(), def.id, v))} testId="prop-name" />
           <small className="soft">
+            {copyNumber(project, asmId, id)}
             {def.kind === 'part'
               ? `Part · ${look?.label} · ${def.partType === 'board' ? 'board stock' : 'sheet stock'}`
               : `Component · ${def.children.length} pieces · used ${countUsages(project, def.id)}×`}
@@ -232,7 +250,15 @@ function SingleInspector({ id }: { id: string }) {
               <DimRow label="Thickness" value={def.thickness} units={units} onChange={(v) => commit(updatePartDef(p(), def.id, { thickness: v }))} testId="prop-thickness" />
             </div>
             <p className="hint">
-              Type <code>35 1/2</code>, <code>900mm</code> or <code>36-3/4</code> · ± steps {units === 'in' ? '⅛″' : '1 mm'}, Shift {units === 'in' ? '1″' : '10 mm'}
+              {units === 'in' ? (
+                <>
+                  Type <code>35 1/2</code>, <code>36-3/4</code> or <code>900mm</code> · ±
+                </>
+              ) : (
+                <>
+                  Type <code>900</code>, <code>90cm</code> or <code>35 1/2"</code> · ±
+                </>
+              )} steps {units === 'in' ? '⅛″' : '1 mm'}, Shift {units === 'in' ? '1″' : '10 mm'}
             </p>
             <div className="two-col">
               <label className="field">
@@ -278,34 +304,42 @@ function SingleInspector({ id }: { id: string }) {
                 <Icon name="explode" /> Explode
               </button>
             </div>
-            <div className="two-col">
-              <button className="btn" onClick={() => duplicateSelection()} title="Another copy of this component (edits apply to both)" data-testid="duplicate-linked">
-                <Icon name="copy" /> Duplicate
-              </button>
-              <button className="btn" onClick={() => duplicateSelection(true)} title="A new component of its own (Ctrl+Shift+D)" data-testid="duplicate-unique">
+            <button className="btn" onClick={() => duplicateSelection()} title="Another copy of this component (edits apply to both)" data-testid="duplicate-linked">
+              <Icon name="copy" /> Duplicate
+            </button>
+            <details className="more-options">
+              <summary>More copy options</summary>
+              <button className="btn" onClick={() => duplicateSelection(true)} data-testid="duplicate-unique">
                 <Icon name="copy" /> Duplicate unique
               </button>
-            </div>
-            {copies > 1 && (
-              <button className="btn" onClick={makeSelectionUnique} data-testid="make-unique">
-                <Icon name="component" /> Make this copy unique
-              </button>
-            )}
+              <p className="hint">A copy that becomes its own component: editing it won’t change this one. (Ctrl+Shift+D)</p>
+              {copies > 1 && (
+                <>
+                  <button className="btn" onClick={makeSelectionUnique} data-testid="make-unique">
+                    <Icon name="component" /> Make this copy unique
+                  </button>
+                  <p className="hint">Splits this copy off from the other {copies - 1}, so you can change it alone.</p>
+                </>
+              )}
+            </details>
           </section>
         )}
         <section className="panel-section">
-          <SectionTitle>Position</SectionTitle>
+          <SectionTitle>
+            Position <span className="soft normal">{units === 'in' ? 'in' : 'mm'}</span>
+          </SectionTitle>
           <div className="pos-grid">
             {(['X', 'Y', 'Z'] as const).map((a, i) => (
               <label key={a} className="pos-chip">
                 <span>{a}</span>
-                <LengthInput value={inst.position[i]} units={units} onCommit={(v) => setPos(i, v)} testId={`pos-${a}`} ariaLabel={`Position ${a}`} />
+                <LengthInput value={inst.position[i]} units={units} noSuffix onCommit={(v) => setPos(i, v)} testId={`pos-${a}`} ariaLabel={`Position ${a}, ${units === 'in' ? 'inches' : 'mm'}`} />
               </label>
             ))}
           </div>
           <SectionTitle>
-            Rotation <span className="mono soft normal">
-              {euler[0]}° {euler[1]}° {euler[2]}°
+            Rotation{' '}
+            <span className="soft normal" title={`X ${euler[0]}° · Y ${euler[1]}° · Z ${euler[2]}°`} data-testid="orientation">
+              {describeOrientation(inst.rotation, def.kind)}
             </span>
           </SectionTitle>
           <div className="rot-grid">
@@ -326,9 +360,9 @@ function SingleInspector({ id }: { id: string }) {
         </section>
       </div>
       <div className="panel-foot stack">
-        {contacts.length > 0 && (
-          <button className="btn primary" onClick={() => joinWith((unjoined ?? contacts[0]).otherId)}>
-            <Icon name="join" /> Join to {(unjoined ?? contacts[0]).name}
+        {target && (
+          <button className="btn primary" onClick={() => joinWith(target.otherId)}>
+            <Icon name="join" /> Join to {target.name}
           </button>
         )}
         <button className="btn" onClick={makeComponentFromSelection}>
@@ -339,9 +373,50 @@ function SingleInspector({ id }: { id: string }) {
   );
 }
 
+/** Join / edit for exactly two selected pieces, depending on how they relate. */
+function PairActions({ pair }: { pair: PairStatus }) {
+  switch (pair.state) {
+    case 'joined':
+      return (
+        <>
+          <p className="hint">Joined. Edit the joint, or add another one (for example glue as well as screws).</p>
+          <button className="btn primary" onClick={() => editJoint(pair.jointIds[0])} data-testid="edit-joint">
+            <Icon name="edit" /> Edit joint
+          </button>
+          <button className="btn" onClick={startJoin}>
+            <Icon name="join" /> Add another joint
+          </button>
+        </>
+      );
+    case 'touching':
+    case 'crossing':
+      return (
+        <>
+          {pair.state === 'crossing' && <p className="hint">They pass through each other: a half lap notches both so they cross flush.</p>}
+          <button className="btn primary" onClick={startJoin}>
+            <Icon name="join" /> Join these two
+          </button>
+        </>
+      );
+    case 'overlapping':
+      return <p className="hint danger-text">They pass through each other at an angle and can't be joined. Move one clear, then drag it against the other.</p>;
+    case 'apart':
+      return (
+        <>
+          <p className="hint">Not touching. Drag one against the other (it snaps), or use Mate to place it exactly.</p>
+          <button className="btn" onClick={startMate}>
+            <Icon name="mate" /> Mate…
+          </button>
+        </>
+      );
+  }
+}
+
 function MultiInspector({ count }: { count: number }) {
-  useStore((s) => s.selection);
-  useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
+  const asmId = useContextAssemblyId();
+  const pair = useMemo(() => (selection.length === 2 ? pairStatus(project, asmId, selection[0], selection[1]) : null), [project, asmId, selection]);
   const hasComponent = selectionHasComponent();
   return (
     <>
@@ -351,11 +426,7 @@ function MultiInspector({ count }: { count: number }) {
       </div>
       <div className="panel-scroll">
         <section className="panel-section stack">
-          {count === 2 && (
-            <button className="btn primary" onClick={startJoin}>
-              <Icon name="join" /> Join these two
-            </button>
-          )}
+          {pair && <PairActions pair={pair} />}
           <button className="btn" onClick={makeComponentFromSelection}>
             <Icon name="component" /> Make component
           </button>
@@ -417,7 +488,8 @@ function ProjectInspector() {
           <JointList />
         </section>
         <section className="panel-section">
-          <SectionTitle>Gestures</SectionTitle>
+          <details className="more-options" data-testid="gestures">
+            <summary>Gestures · touch and mouse</summary>
           <div className="gesture-table">
             <span className="th">Action</span>
             <span className="th">Touch</span>
@@ -426,6 +498,7 @@ function ProjectInspector() {
               <span key={i}>{g}</span>
             ))}
           </div>
+          </details>
         </section>
       </div>
     </>
@@ -871,10 +944,22 @@ function JoinPanel() {
                 data-testid={`jt-${o.type}`}
               >
                 <span className="strong">{JOINT_SPECS[o.type].label}</span>
-                <span className={o.type === suggested ? 'act-text strong tiny' : 'soft tiny'}>{o.type === suggested ? 'Suggested' : JOINT_HINTS[o.type]}</span>
+                {o.type === suggested ? (
+                  <span className="act-text strong tiny">Suggested</span>
+                ) : jointAdvice(ctx, o.type).length ? (
+                  <span className="warn-text strong tiny">Weak here</span>
+                ) : (
+                  <span className="soft tiny">{JOINT_HINTS[o.type]}</span>
+                )}
               </button>
             ))}
           </div>
+          {jointAdvice(ctx, join.type).map((t) => (
+            <div key={t} className="bite warn" data-testid="joint-advice">
+              <Icon name="warn" size={16} stroke={2.2} />
+              <span>{t}</span>
+            </div>
+          ))}
           {unavailable.length > 0 && (
             <div className="not-possible">
               <span className="strong ink">Not possible for this contact</span>
@@ -1070,8 +1155,7 @@ function MatePanel() {
   const out = useMemo(() => mateOutcome(project, asmId, mate), [project, asmId, mate]);
   const nameOf = (p?: MatePick) => {
     if (!p) return null;
-    const inst = getAssembly(project, asmId).children.find((c) => c.id === p.target);
-    return inst ? (inst.name ?? project.definitions[inst.defId]?.name ?? 'Part') : 'Part';
+    return displayName(project, asmId, p.target);
   };
   const [m, f] = mate.picks;
   const types = m && f ? mateTypesFor(m.kind, f.kind) : mateTypesFor(mate.pickKind, mate.pickKind);

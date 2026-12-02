@@ -772,3 +772,101 @@ rotates (undone); a real click on the 3D view focuses it without a ring.
   (`workflow_run` after CI succeeds on `master`), so pull requests no
   longer list an always-skipped "Deploy to Cloudflare" check. The required
   check "Lint, typecheck, test, build" keeps its name.
+
+## Session 29 — UX review batch 1: overlaps and join state
+
+From an external UX review (Dec 2026). Verified each finding in the running
+app before fixing; this batch covers the build → join loop.
+
+* **Overlap detection** (`model/overlaps.ts`): oriented-box separating-axis
+  test, so parts crossing at any angle are caught. Contacts were only found
+  between parts square to each other, so a board turned 30° through a stool's
+  legs said "Not touching anything", and a square one said "Touching". Unjoined
+  overlaps are tinted red in the view (every level, live during mate / rotate
+  previews); joined pairs (half laps) are not flagged.
+* **Pair status** (`pairStatus` in `ui/joinLogic.ts`): joined / touching /
+  crossing / overlapping / apart, shared by the selection bar and inspector.
+  Two selected parts no longer always say "Ready to join": after a join they
+  say "Joined · Screws" with **Edit joint** (Add another joint in the
+  inspector); apart, Join is disabled with a hint to drag together or Mate.
+* One part: "Passes through …" warning in the bar; Contacts rows say so.
+* Disabled Join on the dark selection bar is a clear neutral, not dim orange.
+
+## Session 29b — portrait tablet layout, join view framing
+
+* Portrait tablets (601–900 px wide, portrait): the inspector / join panel is
+  a bottom sheet (46 dvh) instead of a side drawer that covered the part and
+  the selection bar. The 3D view ends at the sheet so the model centres in
+  what's visible; the selection bar sits just above it.
+* Header at ≤ 900 px: the unlabeled panel icon is now a labeled **Details**
+  (**Join settings** in join mode) button; Export and Sign in to save, which
+  were hidden, are in a **⋯ More** menu.
+* Join mode, every size: the 3D view ends above the contact-face card (its
+  height is measured), so the joint is no longer hidden behind it.
+
+## Session 29c — names, joint tap, smaller review items
+
+* **Numbered names** (`model/names.ts`): siblings sharing a name are shown
+  numbered in their order — "Stool #1 / #2", "Leg 2x2 #3", "Join 2x4 #1 to
+  2x4 #2" — in the Scene list, joints list, contacts, selection bar, join
+  title / chips and mate panel; the inspector says "#3 of 4". Display only:
+  stored names are unchanged, so the cut list still groups identical parts.
+  Numbers follow the current order (deleting #2 renumbers the rest); rename a
+  part for a lasting name.
+* Joints list: tap (touch / pen) a row to highlight that joint in the view,
+  tap again to stop (a mouse already did this on hover).
+* Size hint matches the unit (mm mode no longer suggests `35 1/2`, which
+  would have meant 35.5 mm).
+* Toasts sit at the bottom centre of the 3D view, above the selection bar /
+  contact card / tablet sheet, instead of over the view buttons.
+* Project name is editable in place in the editor header.
+* New parts: the view frames them (they were placed off screen to the right).
+* Context banner hidden while joining (covered the A / B chips; its Done
+  would leave mid-join).
+* Button icons no longer shrink to a dot beside long labels (Printable PDF).
+* Mate kept as is (decision): Touch slides along the face normal only.
+
+## Session 29d — metric stock, remaining review items
+
+* **Stock follows the units**: in mm, Add part offers metric planed timber
+  (45×45 … 45×195, 70×70, 95×95) and boards (18×44 … 27×95) by actual size;
+  in inches, US nominal lumber (now 36″ / 24″ default lengths, not 900 mm →
+  35 7/16″). Sheets in both; named "Plywood 3/4"" in inches.
+* **Units remembered** (signed in): the last units chosen are saved in the
+  account settings (`units`, alongside custom fasteners) and new projects
+  start in them. Signed out nothing is stored, as the privacy policy says;
+  policy and records updated to list the setting.
+* **Inch fractions bug**: 11/16, 13/16, 15/16 with no whole inch were shown
+  as 1 1/16″ etc. (the regex split "11/16" into 1 + 1/16) — 18 mm plywood
+  read as 1 1/16″ thick. Two-digit fraction tops now print as plain
+  "11/16″" (superscript ¹¹⁄₁₆ reads like 1 1/16).
+* Screws: "Edge inset" → "Inset from ends"; the contact-face card says
+  "centred · 19 mm from edge" for a single row (the review read the centred
+  row as the inset being ignored).
+* Component copies: Duplicate stays; Duplicate unique / Make this copy unique
+  under "More copy options" with a line each on what they do.
+* Rotation in words: "Standing on end", "Lying flat · along X", "On its edge ·
+  turned 30°", "Upright"; the angles are in its tooltip.
+* Position fields look editable (normal inputs), unit in the section title so
+  values fit.
+* Empty editor: "Add your first part" card in the view; gestures table folded
+  (open it under "Gestures · touch and mouse").
+* Start page: one Sign in (in the card); the open project's card is drawn from
+  its parts instead of a cube.
+* Thumbnails: not captured while something is selected / joining / mating
+  (kept the stored one); leaving for the projects page clears the selection
+  first, so the last thumbnail is clean.
+
+## Session 29e — joint advice, drag fasteners
+
+* **Joint advice** (`jointAdvice` in `model/joints.ts`): grain runs along a
+  board's length; warns on screws / nails into end grain, glue-only butt
+  joints on end grain, screws / nails into an MDF edge. Shown under the
+  methods in the Join panel; the methods it applies to say "Weak here".
+  Suggestion follows it: a board's end against a face suggests pocket
+  screws, end to end suggests dowels (was screws). The joint is still allowed.
+* **Drag fasteners** on the contact-face card (mouse, touch, or arrow keys
+  with Shift ×10; snaps to 1 mm / 1/16″). Writes "Manual positions" (all rows
+  at that spot move together; can't land on another fastener). "Back to even
+  spacing" clears it. The card says "uneven spacing" instead of a misleading
+  "N apart" when the gaps differ.

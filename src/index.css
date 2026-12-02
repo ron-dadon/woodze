@@ -239,6 +239,10 @@ code {
 }
 
 /* ---------------------------------------------------------------- buttons */
+/* icons keep their size when a label is long (they shrank to a dot) */
+button svg {
+  flex: none;
+}
 .btn {
   height: 48px;
   padding: 0 16px;
@@ -610,6 +614,14 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* the editor title is editable in place; it sizes to the name */
+.header-title {
+  field-sizing: content;
+  min-width: 6ch;
+  max-width: min(42vw, 520px);
+  width: auto;
+  text-overflow: ellipsis;
+}
 .save-status {
   display: flex;
   align-items: center;
@@ -736,6 +748,10 @@ select {
   position: absolute;
   inset: 0;
   touch-action: none;
+}
+/* joining: end the view above the contact-face card (height set by ViewportOverlays) */
+.editor.joining .viewport {
+  bottom: var(--card-inset, 0px);
 }
 .ov-top-left,
 .ov-top-right,
@@ -973,6 +989,15 @@ select {
 .sel-toolbar > .sel-primary:hover:not(:disabled) {
   background: var(--act-hover);
 }
+/* unavailable: a clear neutral, not a dimmed orange on the dark bar */
+.sel-toolbar > .sel-primary:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.5);
+  opacity: 1;
+}
+.sel-title small.warn {
+  color: #fca5a5;
+}
 .sel-toolbar > .sel-secondary {
   border: 1px solid rgba(255, 255, 255, 0.22);
   padding: 0 14px;
@@ -1058,6 +1083,22 @@ select {
   background: var(--ink);
   border: 2px solid #fff;
   transform: translate(-50%, -50%);
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* a finger-sized grab area around the small dot */
+.cs-dot::after {
+  content: '';
+  position: absolute;
+  inset: -15px;
+  border-radius: 50%;
+}
+.cs-dot:hover,
+.cs-dot:focus-visible,
+.cs-dot.dragging {
+  background: var(--act);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--act-tint);
 }
 .cs-labels-v {
   position: absolute;
@@ -1219,11 +1260,11 @@ select {
   color: var(--muted);
   pointer-events: none;
 }
+/* normal (editable-looking) fields; the unit is in the section title, so values fit */
 .pos-chip .num-input {
   height: 40px;
   padding-left: 26px;
-  background: var(--chip);
-  border-color: transparent;
+  padding-right: 6px;
   font-size: 13px;
 }
 .pos-chip .num-input:focus {
@@ -1402,6 +1443,18 @@ select {
 }
 .bite.bad {
   color: var(--danger);
+}
+.warn-text {
+  color: #9a5b00;
+}
+/* joinery advice under the methods: a longer note, icon at the top */
+.bite[data-testid='joint-advice'] {
+  align-items: flex-start;
+  margin-top: 10px;
+  line-height: 1.4;
+}
+.bite[data-testid='joint-advice'] svg {
+  margin-top: 1px;
 }
 
 /* ---------------------------------------------------------------- side panel (library / scene) */
@@ -1766,6 +1819,17 @@ select {
   pointer-events: none;
   width: min(480px, calc(100% - 24px));
 }
+/* editor: bottom centre of the 3D view, above the selection bar (or the
+   contact-face card while joining), so they never cover the view buttons */
+.toasts.in-stage {
+  position: absolute;
+  top: auto;
+  bottom: 92px;
+  flex-direction: column-reverse;
+}
+.editor.joining .toasts.in-stage {
+  bottom: calc(var(--card-inset, 0px) + 16px);
+}
 .toast {
   background: var(--ink);
   color: #fff;
@@ -1832,6 +1896,43 @@ select {
   .projects-page {
     padding: 20px 20px 32px;
   }
+}
+
+/* tablet portrait: the panel is a bottom sheet, so the part you're working on
+   and the selection bar stay in view above it (a side drawer covered both) */
+@media (min-width: 601px) and (max-width: 900px) and (orientation: portrait) {
+  .right-panel,
+  .editor.joining .right-panel {
+    top: auto;
+    left: var(--rail-w);
+    right: 0;
+    width: auto;
+    height: var(--sheet-h);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 40px rgba(31, 28, 24, 0.18);
+    transform: translateY(105%);
+  }
+  .editor.right-open .right-panel {
+    transform: none;
+  }
+  .editor.right-open .ov-bottom {
+    bottom: calc(var(--sheet-h) + 12px);
+  }
+  .editor.right-open .toasts.in-stage {
+    bottom: calc(var(--sheet-h) + 88px);
+  }
+  .editor.right-open.joining .toasts.in-stage {
+    bottom: calc(var(--sheet-h) + var(--card-inset, 0px) + 16px);
+  }
+  /* the 3D view ends at the sheet, so the model centres in what's visible */
+  .editor.right-open .viewport {
+    bottom: calc(var(--sheet-h) + var(--card-inset, 0px));
+  }
+}
+:root {
+  --sheet-h: 46dvh;
 }
 
 /* phone */
@@ -2237,4 +2338,81 @@ select {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* secondary actions folded away under one line (component copy options) */
+.more-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.more-options > summary {
+  list-style: none;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.more-options > summary::-webkit-details-marker {
+  display: none;
+}
+/* a chevron that turns when open (display:flex hides the native marker) */
+.more-options > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  margin: 0 4px 0 2px;
+}
+.more-options[open] > summary::before {
+  transform: rotate(45deg);
+}
+.more-options[open] > summary {
+  margin-bottom: 6px;
+}
+.more-options > .btn {
+  width: 100%;
+}
+.more-options > .hint {
+  margin: -2px 0 8px;
+}
+
+/* empty editor: one clear first step in the middle of the view */
+.ov-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 4;
+  pointer-events: none;
+}
+.empty-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  padding: 28px 28px 24px;
+  text-align: center;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-float);
+}
+.empty-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+.empty-card p {
+  margin: 0 0 6px;
 }

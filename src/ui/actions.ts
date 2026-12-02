@@ -26,7 +26,7 @@ import {
 } from '../model/project';
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
-import { applyJoinRequest, candidatePairs, newJoinRequest, requestContext } from './joinLogic';
+import { applyJoinRequest, newJoinRequest, pairStatus, requestContext, type PairState } from './joinLogic';
 import { rememberJoin } from '../model/joinMemory';
 import { JOINT_SPECS } from '../model/joints';
 import { buildSceneData } from '../viewport/sceneData';
@@ -35,6 +35,7 @@ import { FILE_EXTENSION, parseProjectFile, serializeProject } from '../model/fil
 import { deleteCloudProject, loadCloudProject, saveCloudProject } from '../persistence/api';
 import { confirmDiscard, flushSave, markCarryWorthy, signedIn } from '../persistence/autosave';
 import { buildExampleProject } from '../model/example';
+import { displayName } from '../model/names';
 
 const st = () => useStore.getState();
 
@@ -53,7 +54,6 @@ function freeSpot(project: Project, asmId: string, size: Vec3): Vec3 {
 export function addPartFromSpec(spec: NewPartSpec, qty = 1) {
   const s = st();
   const asmId = getContextAssemblyId();
-  const wasEmpty = getAssembly(s.project, asmId).children.length === 0;
   let project = s.project;
   const ids: string[] = [];
   for (let i = 0; i < Math.max(1, qty); i++) {
@@ -63,7 +63,8 @@ export function addPartFromSpec(spec: NewPartSpec, qty = 1) {
     ids.push(r.instanceId);
   }
   s.commit(project, ids);
-  if (wasEmpty) s.set({ frameRequest: s.frameRequest + 1 });
+  // it goes to the right of everything, often out of view: frame it with the rest
+  s.set({ frameRequest: s.frameRequest + 1 });
   closeDrawerIfNarrow();
 }
 
@@ -250,7 +251,7 @@ export function exitContext(levels = 1) {
 export async function newProject(example = false) {
   if (!confirmDiscard()) return;
   await flushSave();
-  const p = example ? buildExampleProject() : createProject();
+  const p = example ? buildExampleProject() : createProject(undefined, st().unitPref ?? 'mm');
   if (signedIn()) {
     try {
       await saveCloudProject(p);
@@ -282,7 +283,7 @@ export async function removeProject(id: string) {
     return;
   }
   // the open project is gone: keep a blank, unsaved placeholder (nothing is open)
-  if (st().project.id === id) st().loadProject(createProject(), 'projects');
+  if (st().project.id === id) st().loadProject(createProject(undefined, st().unitPref ?? 'mm'), 'projects');
 }
 
 export function exportProject() {
@@ -326,6 +327,10 @@ export interface ContactInfo {
   name: string;
   /** joint types already joining the two instances */
   joints: string[];
+  /** how the two relate (never 'apart': those aren't listed) */
+  state: PairState;
+  /** passing through each other (not joined): not a real contact */
+  overlap: boolean;
 }
 
 /** Context-level instances touching `id`, and whether they are joined to it. */
@@ -334,13 +339,31 @@ export function contactsOf(project: Project, asmId: string, id: string): Contact
   const out: ContactInfo[] = [];
   for (const c of asm.children) {
     if (c.id === id) continue;
-    if (!candidatePairs(project, asmId, id, c.id).length) continue;
+    const { state } = pairStatus(project, asmId, id, c.id);
+    if (state === 'apart') continue;
     const joints = asm.joints
       .filter((j) => (j.a.path[0] === id && j.b.path[0] === c.id) || (j.b.path[0] === id && j.a.path[0] === c.id))
       .map((j) => j.type);
-    out.push({ otherId: c.id, name: c.name ?? project.definitions[c.defId]?.name ?? '?', joints });
+    out.push({ otherId: c.id, name: displayName(project, asmId, c.id), joints, state, overlap: state === 'crossing' || state === 'overlapping' });
   }
   return out;
+}
+
+/**
+ * The contact Join goes to: a touching, unjoined part first, then one it
+ * crosses (half lap), then one it's already joined to (another joint).
+ * Parts passing through at an angle can't be joined.
+ */
+export function joinTarget(contacts: ContactInfo[]): ContactInfo | undefined {
+  return contacts.find((c) => c.state === 'touching') ?? contacts.find((c) => c.state === 'crossing') ?? contacts.find((c) => c.state === 'joined');
+}
+
+/** Open an existing joint (at the current level) in the join panel. */
+export function editJoint(jointId: string) {
+  const s = st();
+  const j = getAssembly(s.project, getContextAssemblyId()).joints.find((x) => x.id === jointId);
+  if (!j) return;
+  s.set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
 }
 
 export function joinWith(otherId: string) {
@@ -384,6 +407,12 @@ export async function exportProjectById(id: string) {
 }
 
 export async function goToProjects() {
+  // a clean picture for the project's thumbnail: nothing selected, then let the view redraw
+  if (signedIn() && st().selection.length) {
+    st().set({ hoverJoint: null });
+    st().select([]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
   await flushSave();
   st().set({ screen: 'projects', join: null, makeComponent: null, newPartOpen: false });
 }

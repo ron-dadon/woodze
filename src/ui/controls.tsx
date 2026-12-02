@@ -17,7 +17,10 @@ export function LengthInput({
   readOnly,
   testId,
   ariaLabel,
+  noSuffix,
 }: {
+  /** show just the number (the unit is in a nearby label); typed units still work */
+  noSuffix?: boolean;
   value: number;
   units: Units;
   onCommit: (mm: number) => void;
@@ -28,7 +31,7 @@ export function LengthInput({
   testId?: string;
   ariaLabel?: string;
 }) {
-  const shown = prettyLength(value, units);
+  const shown = prettyLength(value, units, noSuffix ? { suffix: false } : undefined);
   const [text, setText] = useState(shown);
   const [bad, setBad] = useState(false);
   const [focused, setFocused] = useState(false);

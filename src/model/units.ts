@@ -59,15 +59,20 @@ export function prettyLength(mm: number, units: Units, opts: { suffix?: boolean 
   const suffix = opts.suffix ?? true;
   if (units === 'mm') return formatLength(mm, 'mm', opts);
   const ascii = formatLength(mm, 'in', { suffix: false });
-  const m = ascii.match(/^(-?)(\d+)?\s?(?:(\d+)\/(\d+))?$/);
+  // whole number only when followed by a space or the end: "11/16" is not 1 + 1/16
+  const m = ascii.match(/^(-?)(?:(\d+)(?:\s+|$))?(?:(\d+)\/(\d+))?$/);
   if (!m) return ascii + (suffix ? '″' : '');
   const [, sign, whole, num, den] = m;
   let frac = '';
   if (num && den) {
     const key = Object.entries(UNICODE_FRACTIONS).find(([, v]) => v === `${num}/${den}`)?.[0];
-    frac = key ?? `${[...num].map((d) => SUP[Number(d)]).join('')}⁄${[...den].map((d) => SUB[Number(d)]).join('')}`;
+    // no single character: small digits (³⁄₁₆), except a two-digit top, which read
+    // as a whole number ("¹¹⁄₁₆" looked like 1 1/16): plain "11/16" then
+    frac =
+      key ?? (num.length > 1 ? `${num}/${den}` : `${[...num].map((d) => SUP[Number(d)]).join('')}⁄${[...den].map((d) => SUB[Number(d)]).join('')}`);
   }
-  const body = `${whole && whole !== '0' ? whole : frac ? '' : '0'}${frac}`;
+  const w = whole && whole !== '0' ? whole : frac ? '' : '0';
+  const body = w && frac.includes('/') ? `${w} ${frac}` : `${w}${frac}`;
   return `${sign}${body}${suffix ? '″' : ''}`;
 }
 

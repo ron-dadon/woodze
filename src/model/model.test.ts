@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Matrix4 } from 'three';
 import { formatLength, parseLength } from './units';
 import { findContact, findOverlap } from './contacts';
-import { centeredBox, flattenLeaves, isAxisAligned, leafAABB, resolvePath } from './geometry';
+import { centeredBox, flattenLeaves, getAssembly, isAxisAligned, leafAABB, resolvePath } from './geometry';
 import {
   addJoint,
   addPart,
@@ -16,11 +16,12 @@ import {
   rotationFromEulerDeg,
   type NewPartSpec,
 } from './project';
-import { applicableJoints, classifyHousing, contextFor, evaluateJoint, insetFits, JOINT_SPECS, shouldSwap, spread, suggestedJointType } from './joints';
+import { applicableJoints, classifyHousing, contextFor, evaluateJoint, insetFits, jointAdvice, JOINT_SPECS, shouldSwap, spread, suggestedJointType } from './joints';
 import { isSupported, pushOut, restingHeight, snapDelta } from './snapping';
 import { computeCutList } from './cutlist';
 import { parseProjectFile, serializeProject } from './fileFormat';
 import type { Project, Vec3 } from './types';
+import { buildExampleProject } from './example';
 
 const board = (length: number, width = 89, thickness = 38): NewPartSpec => ({
   name: '2x4',
@@ -425,6 +426,11 @@ describe('pretty units', () => {
     expect(prettyLength(438.15, 'in')).toBe('17¼″');
     expect(prettyLength(19.05, 'in')).toBe('¾″');
     expect(prettyLength(4.7625, 'in')).toBe('³⁄₁₆″');
+    // two-digit tops in plain digits, so ¹¹⁄₁₆ isn't read as 1 1/16
+    expect(prettyLength(18, 'in')).toBe('11/16″'); // was shown as 1 1/16″
+    expect(prettyLength(20.6375, 'in')).toBe('13/16″');
+    expect(prettyLength(25.4 + 18, 'in')).toBe('1 11/16″');
+    expect(parseLength('1 11/16″', 'mm')).toBeCloseTo(42.8625);
     expect(prettyLength(914.4, 'in')).toBe('36″');
     expect(prettyLength(438, 'mm')).toBe('438 mm');
     expect(parseLength('17¼″', 'mm')).toBeCloseTo(438.15);
@@ -597,5 +603,27 @@ describe('rename to Woodze', () => {
     expect(JSON.parse(text).format).toBe('woodze-project');
     const legacy = text.replace('"woodze-project"', '"woodler-project"');
     expect(parseProjectFile(legacy).name).toBe('Old one');
+  });
+});
+
+describe('joinery advice', () => {
+  it('rail end against a leg: screws into end grain are flagged, pocket screws suggested', () => {
+    const p = buildExampleProject();
+    const stool = getAssembly(p, getAssembly(p, p.rootId).children[0].defId);
+    const j = stool.joints.find((x) => x.type === 'mortise')!;
+    const ctx = contextFor(p, stool.id, j.a, j.b)!;
+    expect(jointAdvice(ctx, 'screws')[0]).toMatch(/end grain/);
+    expect(jointAdvice(ctx, 'butt')[0]).toMatch(/Glue alone/);
+    expect(jointAdvice(ctx, 'mortise')).toEqual([]);
+    expect(jointAdvice(ctx, 'pocket')).toEqual([]);
+    expect(suggestedJointType(ctx)).toBe('pocket');
+  });
+  it('top screwed down onto an apron edge (long grain): no advice', () => {
+    const p = buildExampleProject();
+    const stool = getAssembly(p, getAssembly(p, p.rootId).children[0].defId);
+    const j = stool.joints.find((x) => x.type === 'screws')!;
+    const ctx = contextFor(p, stool.id, j.a, j.b)!;
+    expect(jointAdvice(ctx, 'screws')).toEqual([]);
+    expect(suggestedJointType(ctx)).toBe('screws');
   });
 });
