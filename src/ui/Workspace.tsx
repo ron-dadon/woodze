@@ -26,6 +26,7 @@ import {
   goToProjects,
   joinWith,
   makeComponentFromSelection,
+  canMakeComponent,
   rotateSelection,
   selectConnected,
   startJoin,
@@ -201,6 +202,7 @@ function RailButton({
 
 export function ToolRail() {
   const sel = useStore((s) => s.selection.length);
+  const canComponent = useStore((s) => canMakeComponent(s.project, getContextAssemblyId(), s.selection));
   const tool = useStore((s) => s.tool);
   const leftPanel = useStore((s) => s.leftPanel);
   const rightTab = useStore((s) => s.rightTab);
@@ -223,7 +225,7 @@ export function ToolRail() {
       <RailButton icon="addPart" label="Add part" disabled={locked} onClick={() => s().set({ newPartOpen: true })} testId="tool-add" />
       <RailButton icon="mate" label="Mate" on={!!mate} disabled={!!join} onClick={() => (mate ? closeMate() : startMate())} testId="tool-mate" />
       <RailButton icon="join" label="Join" disabled={locked || !sel} onClick={joinFromSelection} testId="tool-join" />
-      <RailButton icon="component" label="Component" disabled={locked || !sel} onClick={makeComponentFromSelection} testId="tool-component" />
+      <RailButton icon="component" label="Component" disabled={locked || !canComponent} onClick={makeComponentFromSelection} testId="tool-component" />
       <div className="rail-grow" />
       <RailButton
         icon="scene"
