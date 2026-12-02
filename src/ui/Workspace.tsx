@@ -2,7 +2,7 @@
  * Editor chrome (design: "1 · Workspace"): header, tool rail and the overlays
  * that float over the 3D viewport.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore, useContextAssemblyId, getContextAssemblyId, type ViewDir } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { JOINT_SPECS, planeAxes } from '../model/joints';
@@ -28,7 +28,7 @@ import {
   makeComponentFromSelection,
   commitMakeComponent,
   canMakeComponent,
-  rotateSelection,
+  snapSelectionToFloor,
   selectConnected,
   startJoin,
   type ContactInfo,
@@ -533,20 +533,39 @@ function FlowBar() {
   );
 }
 
-function SelectionToolbar() {
+/** What the selection can do: shared by the bottom bar and the right-click menu. */
+function useSelectionActions() {
   const selection = useStore((s) => s.selection);
   const project = useStore((s) => s.project);
   const asmId = useContextAssemblyId();
   const contacts = useMemo(() => (selection.length === 1 ? contactsOf(project, asmId, selection[0]) : null), [project, asmId, selection]);
   const pair = useMemo(() => (selection.length === 2 ? pairStatus(project, asmId, selection[0], selection[1]) : null), [project, asmId, selection]);
-  if (!selection.length) return null;
   const one = selection.length === 1 ? getAssembly(project, asmId).children.find((c) => c.id === selection[0]) : undefined;
   const isComp = !!one && project.definitions[one.defId]?.kind === 'assembly';
-  const title = one ? instanceLabel(project, asmId, one.id) : `${selection.length} selected`;
-  const sub = selectionSummary(selection.length, contacts, pair, project, asmId);
   // already joined: the main action edits that joint (Join in the rail still adds another)
   const editing = pair?.state === 'joined' ? pair.jointIds[0] : null;
   const canJoin = contacts ? !!joinTarget(contacts) : pair ? pair.state === 'touching' || pair.state === 'crossing' || !!editing : false;
+  return {
+    selection,
+    project,
+    asmId,
+    contacts,
+    pair,
+    one,
+    isComp,
+    editing,
+    canJoin,
+    join: () => (editing ? editJoint(editing) : joinFromSelection()),
+  };
+}
+
+const JOIN_HINT = 'Parts must touch to be joined — drag one against the other, or use Mate';
+
+function SelectionToolbar() {
+  const { selection, project, asmId, contacts, pair, one, isComp, editing, canJoin, join } = useSelectionActions();
+  if (!selection.length) return null;
+  const title = one ? instanceLabel(project, asmId, one.id) : `${selection.length} selected`;
+  const sub = selectionSummary(selection.length, contacts, pair, project, asmId);
   return (
     <div className="sel-toolbar" role="toolbar" aria-label="Selection actions" data-testid="action-bar">
       <div className="sel-title">
@@ -555,11 +574,11 @@ function SelectionToolbar() {
           {sub.text}
         </small>
       </div>
-      <button aria-label="Rotate 90°" title="Rotate 90° (R)" onClick={() => rotateSelection(1, 1)}>
-        <Icon name="rotate" />
-      </button>
       <button aria-label="Duplicate" title="Duplicate (Ctrl+D)" onClick={() => duplicateSelection()} data-testid="duplicate">
         <Icon name="copy" />
+      </button>
+      <button aria-label="Snap to floor" title="Snap to floor" onClick={snapSelectionToFloor} data-testid="snap-floor">
+        <Icon name="floor" />
       </button>
       {selection.length > 1 && (
         <button aria-label="Select connected" title="Select connected" onClick={selectConnected}>
@@ -584,15 +603,125 @@ function SelectionToolbar() {
           <Icon name="component" /> <span className="hide-phone">Component</span>
         </button>
       )}
-      <button
-        className="sel-primary"
-        disabled={!canJoin}
-        onClick={() => (editing ? editJoint(editing) : joinFromSelection())}
-        title={canJoin ? undefined : 'Parts must touch to be joined — drag one against the other, or use Mate'}
-        data-testid="join"
-      >
+      <button className="sel-primary" disabled={!canJoin} onClick={join} title={canJoin ? undefined : JOIN_HINT} data-testid="join">
         <Icon name="join" /> {editing ? 'Edit joint' : 'Join…'}
       </button>
+    </div>
+  );
+}
+
+/**
+ * Right-click menu over the 3D view (desktop): the bottom bar's actions next
+ * to the pointer, plus Duplicate unique. Closes on any action, Escape, a click
+ * elsewhere, scrolling the view or a change of selection.
+ */
+function SelectionContextMenu() {
+  const at = useStore((s) => s.contextMenu);
+  const { selection, project, asmId, one, isComp, editing, canJoin, join } = useSelectionActions();
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const close = () => useStore.getState().set({ contextMenu: null });
+
+  // a different selection (click, undo, delete...): the menu no longer applies
+  const selKey = selection.join(',');
+  const openedFor = useRef(selKey);
+  useEffect(() => {
+    if (at) openedFor.current = selKey;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at]);
+  useEffect(() => {
+    if (at && selKey !== openedFor.current) close();
+  }, [at, selKey]);
+
+  // keep it on screen
+  useLayoutEffect(() => {
+    if (!at || !ref.current) return setPos(null);
+    const r = ref.current.getBoundingClientRect();
+    const m = 8;
+    setPos({
+      left: Math.max(m, Math.min(at.x, window.innerWidth - r.width - m)),
+      top: Math.max(m, at.y + r.height + m > window.innerHeight ? at.y - r.height : at.y),
+    });
+  }, [at]);
+
+  useEffect(() => {
+    if (!at) return;
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation(); // only close the menu, keep the selection
+      close();
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('wheel', close, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    ref.current?.querySelector('button')?.focus({ preventScroll: true });
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('wheel', close, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [at]);
+
+  if (!at || !selection.length) return null;
+  const title = one ? instanceLabel(project, asmId, one.id) : `${selection.length} selected`;
+  const item = (label: string, icon: string, run: () => void, opts: { hint?: string; testId?: string; danger?: boolean; disabled?: boolean; title?: string } = {}) => (
+    <button
+      role="menuitem"
+      className={opts.danger ? 'danger' : undefined}
+      disabled={opts.disabled}
+      title={opts.title}
+      onClick={() => {
+        close();
+        run();
+      }}
+      data-testid={opts.testId}
+    >
+      <Icon name={icon} />
+      <span className="ctx-label">{label}</span>
+      {opts.hint && <kbd>{opts.hint}</kbd>}
+    </button>
+  );
+  return (
+    <div
+      ref={ref}
+      className="menu ctx-menu"
+      role="menu"
+      aria-label={`${title} actions`}
+      style={pos ?? { left: at.x, top: at.y, visibility: 'hidden' }}
+      onContextMenu={(e) => e.preventDefault()}
+      data-testid="context-menu"
+    >
+      <div className="menu-head">
+        <b>{title}</b>
+      </div>
+      <div className="menu-sep" />
+      {item('Duplicate', 'copy', () => duplicateSelection(), { hint: 'Ctrl+D', testId: 'ctx-duplicate' })}
+      {item('Duplicate unique', 'copy', () => duplicateSelection(true), {
+        hint: 'Ctrl+Shift+D',
+        testId: 'ctx-duplicate-unique',
+        title: 'Copies of a component become a new component of their own',
+      })}
+      {item('Snap to floor', 'floor', snapSelectionToFloor, { testId: 'ctx-snap-floor' })}
+      {selection.length > 1 && item('Select connected', 'connected', selectConnected)}
+      {isComp && (
+        <>
+          <div className="menu-sep" />
+          {item('Edit component', 'enter', () => enterComponent(one!.id), { hint: 'Enter' })}
+          {item('Explode into parts', 'explode', explodeSelection, { testId: 'ctx-explode' })}
+        </>
+      )}
+      <div className="menu-sep" />
+      {selection.length > 1 && item('Make component', 'component', makeComponentFromSelection, { testId: 'ctx-make-component' })}
+      {item(editing ? 'Edit joint' : 'Join…', 'join', join, { hint: 'J', disabled: !canJoin, title: canJoin ? undefined : JOIN_HINT, testId: 'ctx-join' })}
+      <div className="menu-sep" />
+      {item('Delete', 'trash', deleteSelection, { hint: 'Del', danger: true, testId: 'ctx-delete' })}
     </div>
   );
 }
@@ -966,6 +1095,7 @@ export function ViewportOverlays() {
         </div>
       )}
       <div className="ov-bottom" ref={bottom}>{join ? <ContactStrip /> : mate || make ? <FlowBar /> : <SelectionToolbar />}</div>
+      {!join && !mate && !make && <SelectionContextMenu />}
     </>
   );
 }

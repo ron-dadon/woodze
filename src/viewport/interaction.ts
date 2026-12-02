@@ -29,11 +29,17 @@ export function getInteractionEnv(): Env | null {
 
 /** Is there a selectable part (one in the edit context) under this screen point? */
 export function partAt(clientX: number, clientY: number): boolean {
-  if (!env?.scene) return false;
+  return partTargetAt(clientX, clientY) !== null;
+}
+
+/** The context-level instance under a screen point (nearest hit), or null. */
+export function partTargetAt(clientX: number, clientY: number): string | null {
+  if (!env?.scene) return null;
   const r = env.dom.getBoundingClientRect();
   const ray = new Raycaster();
   ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), env.camera);
-  return ray.intersectObjects(env.scene.children, true).some((h) => typeof h.object.userData?.target === 'string');
+  const hit = ray.intersectObjects(env.scene.children, true).find((h) => typeof h.object.userData?.target === 'string');
+  return hit ? (hit.object.userData.target as string) : null;
 }
 
 const DRAG_START_PX = 6;

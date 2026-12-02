@@ -34,6 +34,7 @@ const PATHS: Record<string, string> = {
   chevronDown: 'M6 9l6 6 6-6',
   menu: 'M4 6h16M4 12h16M4 18h16',
   panel: 'M4 4h16v16H4zM4 14h16',
+  floor: 'M12 3v11M8 10l4 4 4-4M3 20h18',
   drop: 'M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
 };
 

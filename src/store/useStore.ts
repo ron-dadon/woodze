@@ -110,6 +110,8 @@ interface State {
   toasts: Toast[];
   /** a newer version of the app has been deployed since this tab loaded */
   updateAvailable: boolean;
+  /** right-click menu over the 3D view (desktop), at viewport-page coordinates */
+  contextMenu: { x: number; y: number } | null;
   /** bumps when the camera should frame the scene */
   frameRequest: number;
 
@@ -158,6 +160,7 @@ export const useStore = create<State>((set, get) => ({
   unitPref: null,
   toasts: [],
   updateAvailable: false,
+  contextMenu: null,
   frameRequest: 0,
 
   commit(next, selection) {

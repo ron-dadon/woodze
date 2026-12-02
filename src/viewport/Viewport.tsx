@@ -8,7 +8,7 @@ import { findOverlapsDeep } from '../model/overlaps';
 import { buildSceneData, type RenderFastener, type RenderLeaf } from './sceneData';
 import { partGeometry } from './partGeometry';
 import { RotateGizmo, rotateGizmoPointerDown } from './RotateGizmo';
-import { clearMateHover, getInteractionEnv, LONG_PRESS_MS, onPartPointerDown, partAt, onPartPointerMove, setInteractionEnv } from './interaction';
+import { clearMateHover, getInteractionEnv, LONG_PRESS_MS, onPartPointerDown, partAt, partTargetAt, onPartPointerMove, setInteractionEnv } from './interaction';
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
@@ -668,9 +668,25 @@ export function Viewport() {
       // focus and nowhere else (ui/Shell.tsx useShortcuts)
       tabIndex={0}
       role="region"
-      aria-label="3D view. Shortcuts while focused: R rotate, J join, M mate, N new part. Parts are listed in the Scene panel."
+      aria-label="3D view. Right-click a part for its actions. Shortcuts while focused: R rotate, J join, M mate, N new part. Parts are listed in the Scene panel."
       onPointerDownCapture={marquee.onPointerDownCapture}
       onPointerDown={(e) => (pointerStart.current = [e.clientX, e.clientY])}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        // desktop only: on touch a long press box-selects / multi-selects
+        if (!window.matchMedia('(pointer: fine)').matches) return;
+        const s = pointerStart.current;
+        if (s && Math.hypot(e.clientX - s[0], e.clientY - s[1]) > 6) return; // was a right-drag pan
+        const st = useStore.getState();
+        if (st.join || st.mate || st.makeComponent || st.rotateDrag || st.screen !== 'editor') return;
+        const target = partTargetAt(e.clientX, e.clientY);
+        if (!target) {
+          st.set({ contextMenu: null });
+          return;
+        }
+        if (!st.selection.includes(target)) st.select([target]);
+        st.set({ contextMenu: { x: e.clientX, y: e.clientY } });
+      }}
       data-testid="viewport"
     >
       <Canvas
