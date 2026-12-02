@@ -334,10 +334,10 @@ function CloudProjects() {
           <span className="brand">Woodze</span>
         </div>
         <span className="grow" />
-        <FilePickButton className="btn" onFile={(f) => void importProjectFile(f)} testId="import-input">
-          <Icon name="import" /> <span className="hide-phone">Import file</span>
+        <FilePickButton className="btn pp-import" onFile={(f) => void importProjectFile(f)} testId="import-input">
+          <Icon name="import" /> Import file
         </FilePickButton>
-        <button className="btn primary" onClick={() => void newProject().then(refresh)} data-testid="new-project">
+        <button className="btn primary pp-new" onClick={() => void newProject().then(refresh)} data-testid="new-project">
           <Icon name="plus" stroke={2} /> New project
         </button>
         <AccountMenu />
