@@ -75,8 +75,8 @@ export function Header() {
         <h1 className="project-title">{name}</h1>
         <div className="grow" />
         <span className="header-note hide-narrow">The rest of the model is locked until you apply or cancel</span>
-        <button className="icon-btn show-narrow" aria-label="Show join settings" onClick={() => s().set({ rightOpen: !rightOpen })}>
-          <Icon name="cutlist" />
+        <button className="btn show-narrow" aria-expanded={rightOpen} onClick={() => s().set({ rightOpen: !rightOpen })}>
+          <Icon name="panel" /> Join settings
         </button>
       </header>
     );
@@ -128,11 +128,42 @@ export function Header() {
         <button className="btn hide-narrow" onClick={exportProject} data-testid="export">
           <Icon name="export" /> Export
         </button>
-        <button className="icon-btn show-narrow" aria-label="Details" title="Details" onClick={() => s().set({ rightOpen: !rightOpen })} data-testid="toggle-inspector">
-          <Icon name="cutlist" />
+        <button className="btn show-narrow" aria-expanded={rightOpen} onClick={() => s().set({ rightOpen: !rightOpen })} data-testid="toggle-inspector">
+          <Icon name="panel" /> <span className="hide-phone">Details</span>
         </button>
+        <MoreMenu signIn={!signedIn && googleReady} />
       </div>
     </header>
+  );
+}
+
+/** Narrow screens: what the header has no room for (Export, Sign in). */
+function MoreMenu({ signIn }: { signIn: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useMenu(open, () => setOpen(false), ref);
+  const pick = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div className="menu-anchor show-narrow" ref={ref}>
+      <button className="icon-btn" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="more-menu">
+        <Icon name="more" size={22} />
+      </button>
+      {open && (
+        <div className="menu right" role="menu" aria-label="More">
+          <button role="menuitem" onClick={pick(exportProject)} data-testid="menu-export">
+            <Icon name="export" /> Export file
+          </button>
+          {signIn && (
+            <button role="menuitem" onClick={pick(() => void goToProjects())} data-testid="menu-signin">
+              <Icon name="lock" /> Sign in to save
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -719,6 +750,25 @@ export function ViewportOverlays() {
   const drag = useStore((s) => s.drag);
   const hasSelection = useStore((s) => s.selection.length > 0);
   const rotating = useStore((s) => s.tool === 'rotate');
+  const bottom = useRef<HTMLDivElement>(null);
+  // while joining, the 3D view ends above the contact-face card, so the joint
+  // is framed in what's visible instead of hiding behind the card
+  useEffect(() => {
+    const el = bottom.current;
+    const stage = el?.closest<HTMLElement>('.stage');
+    if (!el || !stage || !join) return;
+    const apply = () => {
+      const h = el.getBoundingClientRect().height;
+      stage.style.setProperty('--card-inset', h ? `${Math.round(h + 16)}px` : '0px');
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      stage.style.removeProperty('--card-inset');
+    };
+  }, [join]);
   return (
     <>
       <div className="ov-top-left">
@@ -750,7 +800,7 @@ export function ViewportOverlays() {
           <span>Parts slide on the floor · drag one over another to set it on top · Alt + drag moves up / down · double-tap a component to edit it</span>
         </div>
       )}
-      <div className="ov-bottom">{join ? <ContactStrip /> : !make && !mate && <SelectionToolbar />}</div>
+      <div className="ov-bottom" ref={bottom}>{join ? <ContactStrip /> : !make && !mate && <SelectionToolbar />}</div>
     </>
   );
 }

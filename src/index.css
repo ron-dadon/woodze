@@ -737,6 +737,10 @@ select {
   inset: 0;
   touch-action: none;
 }
+/* joining: end the view above the contact-face card (height set by ViewportOverlays) */
+.editor.joining .viewport {
+  bottom: var(--card-inset, 0px);
+}
 .ov-top-left,
 .ov-top-right,
 .ov-top-center,
@@ -1841,6 +1845,37 @@ select {
   .projects-page {
     padding: 20px 20px 32px;
   }
+}
+
+/* tablet portrait: the panel is a bottom sheet, so the part you're working on
+   and the selection bar stay in view above it (a side drawer covered both) */
+@media (min-width: 601px) and (max-width: 900px) and (orientation: portrait) {
+  .right-panel,
+  .editor.joining .right-panel {
+    top: auto;
+    left: var(--rail-w);
+    right: 0;
+    width: auto;
+    height: var(--sheet-h);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 40px rgba(31, 28, 24, 0.18);
+    transform: translateY(105%);
+  }
+  .editor.right-open .right-panel {
+    transform: none;
+  }
+  .editor.right-open .ov-bottom {
+    bottom: calc(var(--sheet-h) + 12px);
+  }
+  /* the 3D view ends at the sheet, so the model centres in what's visible */
+  .editor.right-open .viewport {
+    bottom: calc(var(--sheet-h) + var(--card-inset, 0px));
+  }
+}
+:root {
+  --sheet-h: 46dvh;
 }
 
 /* phone */

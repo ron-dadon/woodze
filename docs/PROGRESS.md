@@ -791,3 +791,15 @@ app before fixing; this batch covers the build → join loop.
   inspector); apart, Join is disabled with a hint to drag together or Mate.
 * One part: "Passes through …" warning in the bar; Contacts rows say so.
 * Disabled Join on the dark selection bar is a clear neutral, not dim orange.
+
+## Session 29b — portrait tablet layout, join view framing
+
+* Portrait tablets (601–900 px wide, portrait): the inspector / join panel is
+  a bottom sheet (46 dvh) instead of a side drawer that covered the part and
+  the selection bar. The 3D view ends at the sheet so the model centres in
+  what's visible; the selection bar sits just above it.
+* Header at ≤ 900 px: the unlabeled panel icon is now a labeled **Details**
+  (**Join settings** in join mode) button; Export and Sign in to save, which
+  were hidden, are in a **⋯ More** menu.
+* Join mode, every size: the 3D view ends above the contact-face card (its
+  height is measured), so the joint is no longer hidden behind it.

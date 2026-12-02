@@ -33,6 +33,7 @@ const PATHS: Record<string, string> = {
   warn: 'M12 3l10 18H2zM12 10v4M12 17.5v.5',
   chevronDown: 'M6 9l6 6 6-6',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  panel: 'M4 4h16v16H4zM4 14h16',
   drop: 'M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
 };
 
