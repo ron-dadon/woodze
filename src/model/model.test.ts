@@ -425,6 +425,11 @@ describe('pretty units', () => {
     expect(prettyLength(438.15, 'in')).toBe('17¼″');
     expect(prettyLength(19.05, 'in')).toBe('¾″');
     expect(prettyLength(4.7625, 'in')).toBe('³⁄₁₆″');
+    // two-digit tops in plain digits, so ¹¹⁄₁₆ isn't read as 1 1/16
+    expect(prettyLength(18, 'in')).toBe('11/16″'); // was shown as 1 1/16″
+    expect(prettyLength(20.6375, 'in')).toBe('13/16″');
+    expect(prettyLength(25.4 + 18, 'in')).toBe('1 11/16″');
+    expect(parseLength('1 11/16″', 'mm')).toBeCloseTo(42.8625);
     expect(prettyLength(914.4, 'in')).toBe('36″');
     expect(prettyLength(438, 'mm')).toBe('438 mm');
     expect(parseLength('17¼″', 'mm')).toBeCloseTo(438.15);

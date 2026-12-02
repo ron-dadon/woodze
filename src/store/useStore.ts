@@ -6,7 +6,7 @@ import type { JoinMemory } from '../model/joinMemory';
  */
 import { create } from 'zustand';
 import type { AuthInfo } from '../persistence/api';
-import type { Box3, JointParams, JointType, PartRef, Project, Vec3 } from '../model/types';
+import type { Box3, JointParams, JointType, PartRef, Project, Units, Vec3 } from '../model/types';
 import type { SnapGuide } from '../model/snapping';
 import type { MateKind, MateRef, MateType } from '../model/mate';
 import { createProject } from '../model/project';
@@ -105,6 +105,8 @@ interface State {
   rotateDrag: { ids: string[]; axis: Vec3; center: Vec3; angle: number } | null;
   /** the user's own fastener library entries (account settings; signed out: this session) */
   customFasteners: CatalogFastener[];
+  /** signed in: units new projects start in (account settings); null = mm */
+  unitPref: Units | null;
   toasts: Toast[];
   /** bumps when the camera should frame the scene */
   frameRequest: number;
@@ -151,6 +153,7 @@ export const useStore = create<State>((set, get) => ({
   tool: 'select',
   rotateDrag: null,
   customFasteners: [],
+  unitPref: null,
   toasts: [],
   frameRequest: 0,
 

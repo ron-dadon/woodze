@@ -251,7 +251,7 @@ export function exitContext(levels = 1) {
 export async function newProject(example = false) {
   if (!confirmDiscard()) return;
   await flushSave();
-  const p = example ? buildExampleProject() : createProject();
+  const p = example ? buildExampleProject() : createProject(undefined, st().unitPref ?? 'mm');
   if (signedIn()) {
     try {
       await saveCloudProject(p);
@@ -283,7 +283,7 @@ export async function removeProject(id: string) {
     return;
   }
   // the open project is gone: keep a blank, unsaved placeholder (nothing is open)
-  if (st().project.id === id) st().loadProject(createProject(), 'projects');
+  if (st().project.id === id) st().loadProject(createProject(undefined, st().unitPref ?? 'mm'), 'projects');
 }
 
 export function exportProject() {
@@ -407,6 +407,12 @@ export async function exportProjectById(id: string) {
 }
 
 export async function goToProjects() {
+  // a clean picture for the project's thumbnail: nothing selected, then let the view redraw
+  if (signedIn() && st().selection.length) {
+    st().set({ hoverJoint: null });
+    st().select([]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
   await flushSave();
   st().set({ screen: 'projects', join: null, makeComponent: null, newPartOpen: false });
 }

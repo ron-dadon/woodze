@@ -1,9 +1,12 @@
 /** Projects home (design "5 · Projects"): saved-in-this-browser projects, import, export. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { deleteAccount, listCloudProjects, type ProjectSummary } from '../persistence/api';
 import { beginSignIn, signOutAndReload } from '../persistence/autosave';
 import { Icon, Logo } from './Icon';
+import { IsoBoxes } from './IsoPreview';
+import { flattenLeaves, leafAABB } from '../model/geometry';
+import type { Project } from '../model/types';
 import { useMenu } from './a11y';
 import { FilePickButton, Segmented, TextInput } from './controls';
 import { duplicateProjectById, exportProject, exportProjectById, importProjectFile, newProject, openProject, removeProject, renameProjectById } from './actions';
@@ -102,6 +105,13 @@ function GoogleG() {
       <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.7l-7.8 6C6.6 42.6 14.6 48 24 48z" />
     </svg>
   );
+}
+
+/** The open project drawn from its parts (no saved picture signed out); a placeholder when empty. */
+function ProjectPreview({ project }: { project: Project }) {
+  const boxes = useMemo(() => flattenLeaves(project, project.rootId).map((l) => ({ ...leafAABB(l), material: l.def.material })), [project]);
+  if (!boxes.length) return <Icon name="component" size={48} stroke={1.2} />;
+  return <IsoBoxes boxes={boxes} width={220} height={150} label={`${project.name} preview`} />;
 }
 
 function SignInButtons({ big }: { big?: boolean }) {
@@ -224,7 +234,7 @@ function SignedOutHome() {
         <FilePickButton className="btn" onFile={(f) => void importProjectFile(f)} testId="import-input">
           <Icon name="import" /> <span className="hide-phone">Open file</span>
         </FilePickButton>
-        <SignInButtons />
+        {/* sign in lives in the "Keep your projects" card right below */}
       </header>
 
 
@@ -250,7 +260,7 @@ function SignedOutHome() {
         <div className="project-grid">
           <div className="project-card current">
             <button className="pc-thumb" onClick={() => useStore.getState().set({ screen: 'editor' })} aria-label={`Continue ${current.name}`} data-testid="continue-project">
-              <Icon name="component" size={48} stroke={1.2} />
+              <ProjectPreview project={current} />
             </button>
             <div className="pc-foot">
               <div className="col grow min0">

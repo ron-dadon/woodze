@@ -190,12 +190,12 @@ export function spacingNotes(c: Contact, p: JointParams, fmt: (mm: number) => st
     }
     const cause =
       2 * inset > span
-        ? `a ${fmt(inset)} edge inset on each side doesn’t fit on ${face}`
-        : `with a ${fmt(inset)} edge inset they would be only ${fmt((span - 2 * inset) / (n - 1))} apart; they need at least ${why}`;
+        ? `${fmt(inset)} in from each ${kind === 'rows' ? 'edge' : 'end'} doesn’t fit on ${face}`
+        : `${fmt(inset)} in from each ${kind === 'rows' ? 'edge' : 'end'}, they would be only ${fmt((span - 2 * inset) / (n - 1))} apart; they need at least ${why}`;
     const where = kind === 'rows' ? 'from each edge' : 'from each end';
     notes.push({
       level: 'warn',
-      text: `${kind === 'rows' ? 'Rows' : 'Edge inset'}: ${cause}. So the ${kind === 'rows' ? 'rows are' : `${noun} are`} spaced evenly instead: ${fmt(evenGap / 2)} ${where}, ${fmt(evenGap)} apart.`,
+      text: `${kind === 'rows' ? 'Rows' : 'Inset from ends'}: ${cause}. So the ${kind === 'rows' ? 'rows are' : `${noun} are`} spaced evenly instead: ${fmt(evenGap / 2)} ${where}, ${fmt(evenGap)} apart.`,
     });
   };
 
@@ -293,7 +293,7 @@ export function classifyHousing(ctx: JointContext): 'dado' | 'groove' | 'rabbet'
 const fastenerFields: ParamField[] = [
   { key: 'count', label: 'Count (per row)', kind: 'int', min: 1, max: 30 },
   { key: 'rows', label: 'Rows', kind: 'int', min: 1, max: 4 },
-  { key: 'inset', label: 'Edge inset', kind: 'length', min: 0 },
+  { key: 'inset', label: 'Inset from ends', kind: 'length', min: 0 },
   { key: 'length', label: 'Length', kind: 'length', min: 5 },
   { key: 'diameter', label: 'Diameter', kind: 'length', min: 1 },
   {

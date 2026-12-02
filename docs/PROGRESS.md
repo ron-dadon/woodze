@@ -825,3 +825,34 @@ app before fixing; this batch covers the build → join loop.
   would leave mid-join).
 * Button icons no longer shrink to a dot beside long labels (Printable PDF).
 * Mate kept as is (decision): Touch slides along the face normal only.
+
+## Session 29d — metric stock, remaining review items
+
+* **Stock follows the units**: in mm, Add part offers metric planed timber
+  (45×45 … 45×195, 70×70, 95×95) and boards (18×44 … 27×95) by actual size;
+  in inches, US nominal lumber (now 36″ / 24″ default lengths, not 900 mm →
+  35 7/16″). Sheets in both; named "Plywood 3/4"" in inches.
+* **Units remembered** (signed in): the last units chosen are saved in the
+  account settings (`units`, alongside custom fasteners) and new projects
+  start in them. Signed out nothing is stored, as the privacy policy says;
+  policy and records updated to list the setting.
+* **Inch fractions bug**: 11/16, 13/16, 15/16 with no whole inch were shown
+  as 1 1/16″ etc. (the regex split "11/16" into 1 + 1/16) — 18 mm plywood
+  read as 1 1/16″ thick. Two-digit fraction tops now print as plain
+  "11/16″" (superscript ¹¹⁄₁₆ reads like 1 1/16).
+* Screws: "Edge inset" → "Inset from ends"; the contact-face card says
+  "centred · 19 mm from edge" for a single row (the review read the centred
+  row as the inset being ignored).
+* Component copies: Duplicate stays; Duplicate unique / Make this copy unique
+  under "More copy options" with a line each on what they do.
+* Rotation in words: "Standing on end", "Lying flat · along X", "On its edge ·
+  turned 30°", "Upright"; the angles are in its tooltip.
+* Position fields look editable (normal inputs), unit in the section title so
+  values fit.
+* Empty editor: "Add your first part" card in the view; gestures table folded
+  (open it under "Gestures · touch and mouse").
+* Start page: one Sign in (in the card); the open project's card is drawn from
+  its parts instead of a cube.
+* Thumbnails: not captured while something is selected / joining / mating
+  (kept the stored one); leaving for the projects page clears the selection
+  first, so the last thumbnail is clean.

@@ -1244,11 +1244,11 @@ select {
   color: var(--muted);
   pointer-events: none;
 }
+/* normal (editable-looking) fields; the unit is in the section title, so values fit */
 .pos-chip .num-input {
   height: 40px;
   padding-left: 26px;
-  background: var(--chip);
-  border-color: transparent;
+  padding-right: 6px;
   font-size: 13px;
 }
 .pos-chip .num-input:focus {
@@ -2310,4 +2310,81 @@ select {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* secondary actions folded away under one line (component copy options) */
+.more-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.more-options > summary {
+  list-style: none;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.more-options > summary::-webkit-details-marker {
+  display: none;
+}
+/* a chevron that turns when open (display:flex hides the native marker) */
+.more-options > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  margin: 0 4px 0 2px;
+}
+.more-options[open] > summary::before {
+  transform: rotate(45deg);
+}
+.more-options[open] > summary {
+  margin-bottom: 6px;
+}
+.more-options > .btn {
+  width: 100%;
+}
+.more-options > .hint {
+  margin: -2px 0 8px;
+}
+
+/* empty editor: one clear first step in the middle of the view */
+.ov-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 4;
+  pointer-events: none;
+}
+.empty-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  padding: 28px 28px 24px;
+  text-align: center;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-float);
+}
+.empty-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+.empty-card p {
+  margin: 0 0 6px;
 }

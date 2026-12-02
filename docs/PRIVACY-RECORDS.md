@@ -15,7 +15,7 @@ Last reviewed: 1 December 2026 (Session 27).
 | **Controller** | Woodze (operator), contact woodze@dadonlabs.com. Governing law: Israel. |
 | **Purpose** | Run the Woodze design app for signed-in users: sign-in, saving projects and settings, showing them on any device. Keep the service secure. |
 | **People** | Users who sign in with Google. Signed-out users: no personal data stored. |
-| **Data** | Google account id (`sub`), email, name; projects (design JSON, name, preview image, part counts, edit time); settings (custom fasteners); session records (SHA-256 of the token, created / expires). Request logs at the host: IP address, user agent, URL, time, errors. No special-category data. Google sends a picture URL; it is not stored (since Session 27). |
+| **Data** | Google account id (`sub`), email, name; projects (design JSON, name, preview image, part counts, edit time); settings (custom fasteners, preferred units); session records (SHA-256 of the token, created / expires). Request logs at the host: IP address, user agent, URL, time, errors. No special-category data. Google sends a picture URL; it is not stored (since Session 27). |
 | **Legal basis** | Contract / user's request (GDPR 6(1)(b)) for the account and projects; legitimate interest (6(1)(f)) for security logs. |
 | **Recipients (processors)** | Cloudflare, Inc. — hosting, Workers, D1 database (region EEUR), logs; covered by Cloudflare's self-serve Data Processing Addendum (part of its terms), with Standard Contractual Clauses / EU-US Data Privacy Framework for transfers. Google LLC — sign-in only (independent controller for the Google account). |
 | **Transfers** | Through the processors above (EU, US, Cloudflare's global network). |

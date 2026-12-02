@@ -34,6 +34,7 @@ import {
 import { enterComponent } from '../viewport/interaction';
 import { instanceLabel, pairStatus, requestContext, type PairStatus } from './joinLogic';
 import { useMenu } from './a11y';
+import { rememberUnits } from '../persistence/autosave';
 import { displayName } from '../model/names';
 
 // ------------------------------------------------------------------ header
@@ -125,7 +126,10 @@ export function Header() {
             { value: 'in', label: 'in' },
             { value: 'mm', label: 'mm' },
           ]}
-          onChange={(u) => s().commit(setUnits(s().project, u))}
+          onChange={(u) => {
+            s().commit(setUnits(s().project, u));
+            rememberUnits(u);
+          }}
           testIdPrefix="units"
         />
         <button className="btn hide-narrow" onClick={exportProject} data-testid="export">
@@ -599,14 +603,17 @@ function ContactStrip() {
   // Distances along the face (u, left → right) and across it (v, bottom → top):
   // edge → first fastener, then the spacing. Written as one line per axis so
   // the labels never collide on a small face.
-  const describe = (vals: number[]) => {
+  // "end" along the face (where the edge inset applies), "edge" across it
+  const describe = (vals: number[], from: 'end' | 'edge', span: number) => {
     const xs = [...new Set(vals.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b);
     if (!xs.length) return '';
-    const first = `${prettyLength(xs[0], u)} from edge`;
+    // one row across a face is simply centred (the inset doesn't apply across)
+    if (xs.length === 1 && Math.abs(xs[0] - span / 2) < 0.1) return `centred · ${prettyLength(xs[0], u)} from ${from}`;
+    const first = `${prettyLength(xs[0], u)} from ${from}`;
     return xs.length > 1 ? `${first} · ${prettyLength(xs[1] - xs[0], u)} apart` : first;
   };
-  const uText = describe(data.pts.map((p) => p.mm));
-  const vText = describe(data.pts.map((p) => p.y * data.wid));
+  const uText = describe(data.pts.map((p) => p.mm), 'end', data.len);
+  const vText = describe(data.pts.map((p) => p.y * data.wid), 'edge', data.wid);
   // Draw the face at its true proportions (a 38 × 38 end is a square), up to
   // FACE_MAX_H tall. Very long, thin faces get a minimum height and say so.
   const MIN_ASPECT = 0.08;
@@ -755,6 +762,8 @@ export function ViewportOverlays() {
   const drag = useStore((s) => s.drag);
   const hasSelection = useStore((s) => s.selection.length > 0);
   const rotating = useStore((s) => s.tool === 'rotate');
+  const asmId = useContextAssemblyId();
+  const empty = useStore((s) => getAssembly(s.project, asmId).children.length === 0);
   const bottom = useRef<HTMLDivElement>(null);
   // while joining, the 3D view ends above the contact-face card, so the joint
   // is framed in what's visible instead of hiding behind the card
@@ -799,7 +808,18 @@ export function ViewportOverlays() {
       <div className="ov-top-center">
         <ContextBanner />
       </div>
-      {!join && !make && !mate && !hasSelection && (
+      {empty && !join && !make && !mate && (
+        <div className="ov-empty" data-testid="empty-start">
+          <div className="empty-card">
+            <h2>Start with a part</h2>
+            <p className="soft">A board or a sheet. Drag it into place, then add more and join them.</p>
+            <button className="btn primary big" onClick={() => useStore.getState().set({ newPartOpen: true })} data-testid="add-first-part">
+              <Icon name="addPart" /> Add your first part
+            </button>
+          </div>
+        </div>
+      )}
+      {!empty && !join && !make && !mate && !hasSelection && (
         <div className="ov-hint hide-narrow">
           <span>Drag a part to move it (hold Shift to keep it on one axis) · drag empty space to orbit · two fingers to pan and zoom · long-press a part to add it to the selection · Shift + drag empty space (or long-press it, then drag) to box-select</span>
           <span>Parts slide on the floor · drag one over another to set it on top · Alt + drag moves up / down · double-tap a component to edit it</span>

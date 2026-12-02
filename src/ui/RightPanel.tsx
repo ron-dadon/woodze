@@ -45,6 +45,7 @@ import { mateTypesFor } from '../model/mate';
 import type { MatePick } from '../store/useStore';
 import { suggestedJointType } from '../model/joints';
 import { displayName, pathLabel } from '../model/names';
+import { describeOrientation } from '../model/angles';
 
 /** ± step: 1 mm or ⅛″; with Shift 10 mm or 1″ (a whole inch reads better than 1¼″). */
 const nudge = (units: Units, multiplier = 1) =>
@@ -303,34 +304,42 @@ function SingleInspector({ id }: { id: string }) {
                 <Icon name="explode" /> Explode
               </button>
             </div>
-            <div className="two-col">
-              <button className="btn" onClick={() => duplicateSelection()} title="Another copy of this component (edits apply to both)" data-testid="duplicate-linked">
-                <Icon name="copy" /> Duplicate
-              </button>
-              <button className="btn" onClick={() => duplicateSelection(true)} title="A new component of its own (Ctrl+Shift+D)" data-testid="duplicate-unique">
+            <button className="btn" onClick={() => duplicateSelection()} title="Another copy of this component (edits apply to both)" data-testid="duplicate-linked">
+              <Icon name="copy" /> Duplicate
+            </button>
+            <details className="more-options">
+              <summary>More copy options</summary>
+              <button className="btn" onClick={() => duplicateSelection(true)} data-testid="duplicate-unique">
                 <Icon name="copy" /> Duplicate unique
               </button>
-            </div>
-            {copies > 1 && (
-              <button className="btn" onClick={makeSelectionUnique} data-testid="make-unique">
-                <Icon name="component" /> Make this copy unique
-              </button>
-            )}
+              <p className="hint">A copy that becomes its own component: editing it won’t change this one. (Ctrl+Shift+D)</p>
+              {copies > 1 && (
+                <>
+                  <button className="btn" onClick={makeSelectionUnique} data-testid="make-unique">
+                    <Icon name="component" /> Make this copy unique
+                  </button>
+                  <p className="hint">Splits this copy off from the other {copies - 1}, so you can change it alone.</p>
+                </>
+              )}
+            </details>
           </section>
         )}
         <section className="panel-section">
-          <SectionTitle>Position</SectionTitle>
+          <SectionTitle>
+            Position <span className="soft normal">{units === 'in' ? 'in' : 'mm'}</span>
+          </SectionTitle>
           <div className="pos-grid">
             {(['X', 'Y', 'Z'] as const).map((a, i) => (
               <label key={a} className="pos-chip">
                 <span>{a}</span>
-                <LengthInput value={inst.position[i]} units={units} onCommit={(v) => setPos(i, v)} testId={`pos-${a}`} ariaLabel={`Position ${a}`} />
+                <LengthInput value={inst.position[i]} units={units} noSuffix onCommit={(v) => setPos(i, v)} testId={`pos-${a}`} ariaLabel={`Position ${a}, ${units === 'in' ? 'inches' : 'mm'}`} />
               </label>
             ))}
           </div>
           <SectionTitle>
-            Rotation <span className="mono soft normal">
-              {euler[0]}° {euler[1]}° {euler[2]}°
+            Rotation{' '}
+            <span className="soft normal" title={`X ${euler[0]}° · Y ${euler[1]}° · Z ${euler[2]}°`} data-testid="orientation">
+              {describeOrientation(inst.rotation, def.kind)}
             </span>
           </SectionTitle>
           <div className="rot-grid">
@@ -479,7 +488,8 @@ function ProjectInspector() {
           <JointList />
         </section>
         <section className="panel-section">
-          <SectionTitle>Gestures</SectionTitle>
+          <details className="more-options" data-testid="gestures">
+            <summary>Gestures · touch and mouse</summary>
           <div className="gesture-table">
             <span className="th">Action</span>
             <span className="th">Touch</span>
@@ -488,6 +498,7 @@ function ProjectInspector() {
               <span key={i}>{g}</span>
             ))}
           </div>
+          </details>
         </section>
       </div>
     </>

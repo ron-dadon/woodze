@@ -206,6 +206,14 @@ describe('settings', () => {
     expect(other.settings.fasteners).toEqual([]);
   });
 
+  it('keeps the preferred units alongside the fasteners', async () => {
+    const a = await devLogin('units@example.com');
+    expect((await putSettings(a, { fasteners: [fastener], units: 'in' })).status).toBe(200);
+    const got = await (await call('/api/settings', { cookie: a })).json<{ settings: { fasteners: unknown[]; units?: string } }>();
+    expect(got.settings).toEqual({ fasteners: [fastener], units: 'in' });
+    expect((await putSettings(a, { fasteners: [], units: 'cm' })).status).toBe(400);
+  });
+
   it('validates, and refuses cross-site writes', async () => {
     const a = await devLogin();
     expect((await putSettings(a, { fasteners: [{ ...fastener, diameter: -1 }] })).status).toBe(400);
