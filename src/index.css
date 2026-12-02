@@ -2064,6 +2064,11 @@ select {
     border-radius: 20px 20px 0 0;
     transform: translateY(105%);
   }
+  /* open: must out-rank the closed rule above (which includes .joining) */
+  .editor.right-open .right-panel,
+  .editor.right-open.joining .right-panel {
+    transform: none;
+  }
   .ov-top-left {
     right: 76px;
   }

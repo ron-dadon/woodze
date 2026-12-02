@@ -79,8 +79,11 @@ export function Header() {
         <h1 className="project-title">{name}</h1>
         <div className="grow" />
         <span className="header-note hide-narrow">The rest of the model is locked until you apply or cancel</span>
-        <button className="btn show-narrow" aria-expanded={rightOpen} onClick={() => s().set({ rightOpen: !rightOpen })}>
-          <Icon name="panel" /> Join settings
+        <button className="btn show-narrow" aria-expanded={rightOpen} onClick={() => s().set({ rightOpen: !rightOpen })} data-testid="join-settings">
+          <Icon name="panel" /> <span className="hide-tiny">Join settings</span>
+        </button>
+        <button className="icon-btn show-narrow" aria-label="Cancel join" title="Cancel join" onClick={() => s().set({ join: null })} data-testid="join-cancel">
+          <Icon name="close" size={22} />
         </button>
       </header>
     );
