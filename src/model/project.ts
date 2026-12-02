@@ -149,6 +149,24 @@ export function translateInstances(project: Project, assemblyId: string, ids: st
   });
 }
 
+/**
+ * Drop instances onto the floor (y = 0 of the assembly frame): each group of
+ * joined parts moves straight down / up as one so its lowest face touches it.
+ */
+export function snapInstancesToFloor(project: Project, assemblyId: string, ids: string[]): Project {
+  let next = project;
+  const done = new Set<string>();
+  for (const id of ids) {
+    if (done.has(id)) continue;
+    const group = jointGroup(project, assemblyId, [id]);
+    group.forEach((g) => done.add(g));
+    const bb = unionBoxes(group.flatMap((g) => leavesOfInstance(project, assemblyId, g).map(leafAABB)));
+    if (!bb || Math.abs(bb.min[1]) < 1e-6) continue;
+    next = translateInstances(next, assemblyId, group, [0, -bb.min[1], 0]);
+  }
+  return next;
+}
+
 /** Rotate instances 90°·k about a world axis through the selection's bounding-box centre (on its base). */
 export function rotateInstances(project: Project, assemblyId: string, ids: string[], axis: 0 | 1 | 2, angle: number): Project {
   const boxes = ids.flatMap((id) => leavesOfInstance(project, assemblyId, id).map(leafAABB));

@@ -20,6 +20,7 @@ import {
   makeComponent,
   removeJoint,
   rotateInstances,
+  snapInstancesToFloor,
   jointGroup,
   renameProject,
   type NewPartSpec,
@@ -131,6 +132,15 @@ export function rotateSelection(axis: 0 | 1 | 2, dir: 1 | -1) {
   const asmId = getContextAssemblyId();
   // joined parts turn together, about the centre of the whole group
   s.commit(rotateInstances(s.project, asmId, jointGroup(s.project, asmId, s.selection), axis, (dir * Math.PI) / 2));
+}
+
+/** Move the selection (and anything joined to it) down / up so its bottom face rests on the floor. */
+export function snapSelectionToFloor() {
+  const s = st();
+  if (!s.selection.length) return;
+  const next = snapInstancesToFloor(s.project, getContextAssemblyId(), s.selection);
+  if (next === s.project) s.toast('Already on the floor.');
+  else s.commit(next);
 }
 
 export function startJoin() {
