@@ -2,7 +2,7 @@
  * Editor chrome (design: "1 · Workspace"): header, tool rail and the overlays
  * that float over the 3D viewport.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore, useContextAssemblyId, getContextAssemblyId, type ViewDir } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { JOINT_SPECS, planeAxes } from '../model/joints';
@@ -11,7 +11,7 @@ import type { Units } from '../model/types';
 import { setUnits } from '../model/project';
 import type { SnapGuide } from '../model/snapping';
 import { closeMate, startMate } from './mateLogic';
-import { Icon } from './Icon';
+import { Icon, ProjectionIcon, ViewIcon } from './Icon';
 import { Segmented } from './controls';
 import { buildSceneData } from '../viewport/sceneData';
 import {
@@ -283,7 +283,7 @@ function SnapChip() {
 }
 
 const VIEW_LABEL: Record<ViewDir, string> = {
-  iso: 'Iso',
+  iso: 'Isometric',
   front: 'Front',
   back: 'Back',
   left: 'Left',
@@ -298,6 +298,16 @@ const VIEW_NET: (ViewDir | null)[][] = [
   ['left', 'front', 'right', 'back'],
   [null, 'bottom', null, null],
 ];
+
+/** Left/Right walk the cube net (Up/Down are the menu's own cycle). */
+function netArrows(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button')];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  if (at < 0) return;
+  e.preventDefault();
+  items[(at + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length].focus();
+}
 
 function ViewGroup() {
   const view = useStore((s) => s.view);
@@ -316,36 +326,62 @@ function ViewGroup() {
   return (
     <div className="view-group" role="group" aria-label="View">
       <div className="menu-anchor" ref={ref}>
-        <button className="on" aria-haspopup="menu" aria-expanded={open} title="View direction" onClick={() => setOpen(!open)} data-testid="view-menu">
-          {VIEW_LABEL[view]}
+        <button
+          className="on"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`View direction: ${VIEW_LABEL[view]}`}
+          title={`View: ${VIEW_LABEL[view]}`}
+          onClick={() => setOpen(!open)}
+          data-testid="view-menu"
+        >
+          <ViewIcon view={view} />
         </button>
         {open && (
           <div className="view-pop" role="menu" aria-label="View direction">
-            <div className="view-net">
+            <div className="view-net" role="group" aria-label="Sides" onKeyDown={netArrows}>
               {VIEW_NET.flat().map((v, i) =>
                 v ? (
-                  <button key={v} role="menuitemradio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => pick(v)} data-testid={`view-${v}`}>
-                    {VIEW_LABEL[v]}
+                  <button
+                    key={v}
+                    role="menuitemradio"
+                    aria-checked={view === v}
+                    aria-label={`${VIEW_LABEL[v]} view`}
+                    title={VIEW_LABEL[v]}
+                    className={view === v ? 'on' : ''}
+                    onClick={() => pick(v)}
+                    data-testid={`view-${v}`}
+                  >
+                    <ViewIcon view={v} size={28} />
                   </button>
                 ) : (
                   <span key={i} />
                 ),
               )}
             </div>
-            <button role="menuitemradio" aria-checked={view === 'iso'} className={`view-iso ${view === 'iso' ? 'on' : ''}`} onClick={() => pick('iso')} data-testid="view-iso">
-              Iso
+            <button
+              role="menuitemradio"
+              aria-checked={view === 'iso'}
+              aria-label="Isometric view"
+              title="Isometric"
+              className={`view-iso ${view === 'iso' ? 'on' : ''}`}
+              onClick={() => pick('iso')}
+              data-testid="view-iso"
+            >
+              <ViewIcon view="iso" size={28} />
             </button>
           </div>
         )}
       </div>
       <button
+        aria-label="Orthographic projection"
         aria-pressed={ortho}
         className={ortho ? 'on-soft' : ''}
         title={ortho ? 'Orthographic: no perspective, parallel lines stay parallel (tap for perspective)' : 'Perspective (tap for orthographic)'}
         onClick={() => s().set({ projection: ortho ? 'perspective' : 'orthographic' })}
         data-testid="projection"
       >
-        {ortho ? 'Ortho' : 'Persp'}
+        <ProjectionIcon mode={projection} />
       </button>
       <div className="vg-sep" />
       <button aria-label="Fit all parts in view" title="Fit all" onClick={() => s().set({ frameRequest: s().frameRequest + 1 })}>
