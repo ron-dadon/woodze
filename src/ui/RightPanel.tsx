@@ -359,16 +359,20 @@ function SingleInspector({ id }: { id: string }) {
           <JointList filter={id} />
         </section>
       </div>
-      <div className="panel-foot stack">
-        {target && (
-          <button className="btn primary" onClick={() => joinWith(target.otherId)}>
-            <Icon name="join" /> Join to {target.name}
-          </button>
-        )}
-        <button className="btn" onClick={makeComponentFromSelection}>
-          <Icon name="component" /> Make component
-        </button>
-      </div>
+      {(target || def.kind === 'part') && (
+        <div className="panel-foot stack">
+          {target && (
+            <button className="btn primary" onClick={() => joinWith(target.otherId)}>
+              <Icon name="join" /> Join to {target.name}
+            </button>
+          )}
+          {def.kind === 'part' && (
+            <button className="btn" onClick={makeComponentFromSelection}>
+              <Icon name="component" /> Make component
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

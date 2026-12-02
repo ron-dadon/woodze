@@ -169,10 +169,21 @@ export function deleteJoint(jointId: string) {
   s.commit(removeJoint(s.project, getContextAssemblyId(), jointId));
 }
 
+/**
+ * Whether the selection can become a new component: anything except a lone
+ * component, which already is one (wrapping it would only add a layer).
+ */
+export function canMakeComponent(project: Project, asmId: string, selection: string[]): boolean {
+  if (selection.length === 0) return false;
+  if (selection.length > 1) return true;
+  const inst = getAssembly(project, asmId).children.find((c) => c.id === selection[0]);
+  return !!inst && project.definitions[inst.defId]?.kind !== 'assembly';
+}
+
 /** Open the Make component panel for the current selection. */
 export function makeComponentFromSelection() {
   const s = st();
-  if (!s.selection.length) return;
+  if (!canMakeComponent(s.project, getContextAssemblyId(), s.selection)) return;
   const n = Object.values(s.project.definitions).filter((d) => d.kind === 'assembly' && d.isComponent).length;
   s.set({ makeComponent: { name: `Component ${n + 1}` }, join: null, rightOpen: true });
 }
