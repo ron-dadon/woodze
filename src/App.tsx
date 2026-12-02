@@ -5,7 +5,8 @@ import { RightPanel } from './ui/RightPanel';
 import { SidePanel } from './ui/SidePanels';
 import { NewPartDialog } from './ui/NewPartDialog';
 import { ProjectsPage } from './ui/ProjectsPage';
-import { Toasts, useShortcuts } from './ui/Shell';
+import { Toasts, UpdateBanner, useShortcuts } from './ui/Shell';
+import { startUpdateCheck } from './ui/updateCheck';
 import { useStore } from './store/useStore';
 import { startRouting } from './ui/routing';
 import { initPersistence } from './persistence/autosave';
@@ -46,6 +47,7 @@ export default function App() {
       startRouting();
       setReady(true);
       announceUpdateReload();
+      startUpdateCheck();
     });
   }, []);
 
@@ -65,15 +67,18 @@ export default function App() {
 
   if (!ready) return <div className="loading">Loading Woodze…</div>;
   return (
-    <>
-      {screen === 'projects' ? (
-        <>
-          <ProjectsPage />
-          <Toasts />
-        </>
-      ) : (
-        <Editor />
-      )}
-    </>
+    <div className="app-shell">
+      <UpdateBanner />
+      <div className="app-screen">
+        {screen === 'projects' ? (
+          <>
+            <ProjectsPage />
+            <Toasts />
+          </>
+        ) : (
+          <Editor />
+        )}
+      </div>
+    </div>
   );
 }
