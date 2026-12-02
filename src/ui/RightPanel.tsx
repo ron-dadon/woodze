@@ -10,7 +10,7 @@ import { countUsages, eulerDegFromQuat, jointGroup, linkedJoints, renameDefiniti
 import { evaluateJoint, fastenerBite, jointAdvice, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
-import type { AssemblyDef, Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
+import type { AssemblyDef, Joint, JointParams, JointType, PartRef, Project, Units, Vec3 } from '../model/types';
 import type { JoinRequest } from '../store/useStore';
 import { HoldButton, LengthInput, SectionTitle, Segmented, Stepper, Swatch, TextInput, Toggle } from './controls';
 import { Icon } from './Icon';
@@ -68,6 +68,19 @@ function pathName(project: Project, asmId: string, path: string[]) {
 }
 
 // ------------------------------------------------------------------ joints list
+
+/**
+ * Title of a join over several pairs: "Back to Cabinet Box · 4 pairs" or
+ * "Back to 4 parts" when one piece is in every pair, else "4 pairs".
+ */
+function joinTitle(project: Project, asmId: string, pairs: { a: PartRef; b: PartRef }[]): string {
+  const tops = pairs.map((p) => [p.a.path[0], p.b.path[0]]);
+  const hub = tops[0].find((id) => tops.every((t) => t.includes(id)));
+  if (!hub) return `${pairs.length} pairs`;
+  const others = [...new Set(tops.map((t) => (t[0] === hub ? t[1] : t[0])))];
+  const name = (id: string) => displayName(project, asmId, id);
+  return others.length === 1 ? `${name(hub)} to ${name(others[0])} · ${pairs.length} pairs` : `${name(hub)} to ${others.length} parts`;
+}
 
 /** "Back ↔ Box › Left side, Top, Right side" for joints made in one join. */
 function linkedLabel(project: Project, asmId: string, members: Joint[]): string {
@@ -939,7 +952,7 @@ function JoinPanel() {
       <div className="panel-head">
         <h2 className="panel-title big" tabIndex={-1} ref={titleRef}>
           {join.jointId ? 'Edit join' : 'Join'}{' '}
-          {pairCount > 1 ? `${displayName(project, asmId, join.instA)} to ${displayName(project, asmId, join.instB)} · ${pairCount} pairs` : `${nameA} to ${nameB}`}
+          {pairCount > 1 ? joinTitle(project, asmId, plan.filter((x) => !x.skip)) : `${nameA} to ${nameB}`}
         </h2>
         <small className="soft">{contactSentence(ctx, project.units)}</small>
       </div>

@@ -249,6 +249,17 @@ press** (450 ms without moving) on a part adds it to the selection as it was
 before the press, or removes it; a long press on empty space starts a box
 select (the orbit controls are paused for it; a second finger cancels).
 
+## 5f. Touch: only selected parts move
+
+On touch, a finger on a part that isn't selected acts like a finger on empty
+space: one finger turns the view, two pinch / pan it. Lifting the finger
+without moving selects the part (double tap opens it); a long press still adds
+it to the selection. Only a part that was already selected moves with the
+finger. The view controls keep listening until that move really starts (the
+camera is then put back where it was), so a second finger still pinches the
+view instead. Mouse is unchanged: drag any part to move it. Session 25, after
+a user report (a model filling the phone screen could not be turned).
+
 ## 6. Joints
 
 Catalog (`model/joints.ts`). Each joint type declares: label, family,

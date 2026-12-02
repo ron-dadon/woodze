@@ -25,6 +25,7 @@ import {
   exportProject,
   goToProjects,
   joinWith,
+  startJoinAround,
   makeComponentFromSelection,
   commitMakeComponent,
   canMakeComponent,
@@ -34,7 +35,7 @@ import {
   type ContactInfo,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { instanceLabel, pairStatus, requestContext, type PairStatus } from './joinLogic';
+import { instanceLabel, newJoinRequestAmong, pairStatus, requestContext, type PairStatus } from './joinLogic';
 import { useMenu } from './a11y';
 import { rememberUnits } from '../persistence/autosave';
 import { displayName } from '../model/names';
@@ -282,6 +283,8 @@ export function ToolRail() {
 export function joinFromSelection() {
   const st = useStore.getState();
   if (st.selection.length === 1) {
+    // every part it touches and isn't joined to yet, in one join
+    if (startJoinAround(st.selection[0])) return;
     const contacts = contactsOf(st.project, getContextAssemblyId(), st.selection[0]);
     const target = joinTarget(contacts);
     if (target) joinWith(target.otherId);
@@ -488,7 +491,8 @@ const PAIR_SUMMARY: Record<PairStatus['state'], (p: PairStatus, asm: AssemblyDef
     const types = asm.joints.filter((j) => p.jointIds.includes(j.id)).map((j) => JOINT_SPECS[j.type]?.label ?? j.type);
     return { text: `Joined · ${[...new Set(types)].join(', ')}` };
   },
-  touching: () => ({ text: 'Touching · ready to join' }),
+  touching: (p) =>
+    p.jointIds.length ? { text: `Partly joined · ${p.free} more touching ${p.free === 1 ? 'part' : 'parts'} to join` } : { text: 'Touching · ready to join' },
   crossing: () => ({ text: 'Passing through each other · half lap, or move apart', warn: true }),
   overlapping: () => ({ text: 'Passing through each other · move them apart', warn: true }),
   apart: () => ({ text: 'Not touching · drag together or use Mate' }),
@@ -547,7 +551,12 @@ function useSelectionActions() {
   const isComp = !!one && project.definitions[one.defId]?.kind === 'assembly';
   // already joined: the main action edits that joint (Join in the rail still adds another)
   const editing = pair?.state === 'joined' ? pair.jointIds[0] : null;
-  const canJoin = contacts ? !!joinTarget(contacts) : pair ? pair.state === 'touching' || pair.state === 'crossing' || !!editing : false;
+  // three or more: any touching pair among them still to join
+  const many = useMemo(
+    () => selection.length > 2 && !!newJoinRequestAmong(project, asmId, selection),
+    [project, asmId, selection],
+  );
+  const canJoin = contacts ? !!joinTarget(contacts) : pair ? pair.state === 'touching' || pair.state === 'crossing' || !!editing : many;
   return {
     selection,
     project,

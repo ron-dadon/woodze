@@ -43,6 +43,8 @@ export interface JoinRequest {
    * its own suggestions. Ignored for joints that move a part (half lap).
    */
   also?: JoinPair[];
+  /** every pair the panel offers to switch on (joins of several parts; also the ones switched off) */
+  offered?: JoinPair[];
 }
 
 export interface JoinPair {

@@ -27,7 +27,7 @@ import {
 } from '../model/project';
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
-import { applyJoinRequest, editJoinRequest, newJoinRequest, pairStatus, planJoin, requestContext, type PairState } from './joinLogic';
+import { applyJoinRequest, editJoinRequest, newJoinRequest, newJoinRequestAmong, newJoinRequestAround, pairStatus, planJoin, requestContext, type PairState } from './joinLogic';
 import { rememberJoin } from '../model/joinMemory';
 import { JOINT_SPECS } from '../model/joints';
 import { buildSceneData } from '../viewport/sceneData';
@@ -145,16 +145,33 @@ export function snapSelectionToFloor() {
 
 export function startJoin() {
   const s = st();
-  if (s.selection.length !== 2) {
-    s.toast('Select exactly two pieces to join.', 'error');
+  const asmId = getContextAssemblyId();
+  if (s.selection.length < 2) {
+    s.toast('Select the pieces to join.', 'error');
     return;
   }
-  const req = newJoinRequest(s.project, getContextAssemblyId(), s.selection[0], s.selection[1], s.joinMemory);
+  if (s.selection.length > 2) {
+    // every touching pair among them that isn't joined yet
+    const req = newJoinRequestAmong(s.project, asmId, s.selection, s.joinMemory);
+    if (!req) s.toast('No two of these pieces touch without a joint already. Drag them together (they snap), then Join.', 'error');
+    else s.set({ join: req, rightOpen: true });
+    return;
+  }
+  const req = newJoinRequest(s.project, asmId, s.selection[0], s.selection[1], s.joinMemory);
   if (!req) {
     s.toast('These pieces are not touching. Drag one against the other (it snaps), then Join.', 'error');
     return;
   }
   s.set({ join: req, rightOpen: true });
+}
+
+/** One piece selected: join it to every piece it touches and isn't joined to yet. */
+export function startJoinAround(id: string): boolean {
+  const s = st();
+  const req = newJoinRequestAround(s.project, getContextAssemblyId(), id, s.joinMemory);
+  if (!req) return false;
+  s.set({ join: req, rightOpen: true });
+  return true;
 }
 
 export function commitJoin() {
