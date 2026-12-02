@@ -58,21 +58,92 @@ function touchingPairs(project: Project, asmId: string, instA: string, instB: st
   return candidatePairs(project, asmId, instA, instB).filter((p) => contextFor(project, asmId, p.a, p.b)?.contact);
 }
 
+/** Touching pairs between the two instances that no joint connects yet. */
+export function freePairs(project: Project, asmId: string, instA: string, instB: string): CandidatePair[] {
+  const joined = joinedKeys(getAssembly(project, asmId));
+  return touchingPairs(project, asmId, instA, instB).filter((p) => !joined.has(pairKey(p)));
+}
+
 /**
- * Build a new join request for two selected instances (null if they don't touch).
- * When one is a component, every part of it that touches the other gets the
- * joint too (unless that pair is already joined): nail a back panel onto a box
- * in one go.
+ * A new join over candidate pairs (best first): every touching pair not joined
+ * yet gets the joint, so a back panel is nailed to all the parts of a box it
+ * touches in one go. With none free, the best pair gets another joint (or a
+ * half lap where they cross).
  */
-export function newJoinRequest(project: Project, asmId: string, instA: string, instB: string, memory: JoinMemory | null = null): JoinRequest | null {
-  const all = candidatePairs(project, asmId, instA, instB);
+function requestFromPairs(
+  project: Project,
+  asmId: string,
+  all: CandidatePair[],
+  memory: JoinMemory | null,
+  /** which free pairs start switched on (default: all) */
+  on: (p: CandidatePair) => boolean = () => true,
+): JoinRequest | null {
   if (!all.length) return null;
   const joined = joinedKeys(getAssembly(project, asmId));
-  const free = touchingPairs(project, asmId, instA, instB).filter((p) => !joined.has(pairKey(p)));
-  const pair = free[0] ?? all[0];
+  const free = all.filter((p) => !joined.has(pairKey(p)) && contextFor(project, asmId, p.a, p.b)?.contact);
+  const pair = free.find(on) ?? free[0] ?? all[0];
   const ctx = contextFor(project, asmId, pair.a, pair.b)!;
-  const also = free.filter((p) => p !== pair).map(({ a, b }) => ({ a, b }));
-  return { instA, instB, a: pair.a, b: pair.b, ...recallJoin(memory, ctx), ...(also.length ? { also } : {}) };
+  const also = free.filter((p) => p !== pair && on(p)).map(({ a, b }) => ({ a, b }));
+  // everything touching and free is offered in the panel, also once switched off
+  const offered = free.map(({ a, b }) => ({ a, b }));
+  return {
+    instA: pair.a.path[0],
+    instB: pair.b.path[0],
+    a: pair.a,
+    b: pair.b,
+    ...recallJoin(memory, ctx),
+    ...(also.length ? { also } : {}),
+    ...(offered.length > 1 ? { offered } : {}),
+  };
+}
+
+/** Free (touching, unjoined) pairs first, each group best first. */
+const byFree = (project: Project, asmId: string, pairs: CandidatePair[]) => {
+  const joined = joinedKeys(getAssembly(project, asmId));
+  const free = (p: CandidatePair) => !joined.has(pairKey(p)) && !!contextFor(project, asmId, p.a, p.b)?.contact;
+  return [...pairs.filter(free).sort((p, q) => q.score - p.score), ...pairs.filter((p) => !free(p)).sort((p, q) => q.score - p.score)];
+};
+
+/**
+ * Build a new join request for two selected instances (null if they don't touch).
+ * When one is a component, every part of it that touches the other gets the joint.
+ */
+export function newJoinRequest(project: Project, asmId: string, instA: string, instB: string, memory: JoinMemory | null = null): JoinRequest | null {
+  return requestFromPairs(project, asmId, byFree(project, asmId, candidatePairs(project, asmId, instA, instB)), memory);
+}
+
+/**
+ * Join for three or more selected instances: every touching, unjoined pair
+ * among them (a back panel and the four loose parts of a box).
+ */
+export function newJoinRequestAmong(project: Project, asmId: string, ids: string[], memory: JoinMemory | null = null): JoinRequest | null {
+  const all: CandidatePair[] = [];
+  for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) all.push(...candidatePairs(project, asmId, ids[i], ids[k]));
+  // One piece touching all the others (a back panel on the loose parts of a
+  // box) is what's being fastened: its pairs start on, the pairs among the
+  // others (box corners) are offered switched off.
+  const sorted = byFree(project, asmId, all);
+  const freeTops = sorted.filter((p) => freePairs(project, asmId, p.a.path[0], p.b.path[0]).some((f) => pairKey(f) === pairKey(p)));
+  const hub = ids.find((id) => ids.every((o) => o === id || freeTops.some((p) => [p.a.path[0], p.b.path[0]].includes(id) && [p.a.path[0], p.b.path[0]].includes(o))));
+  const req = requestFromPairs(project, asmId, sorted, memory, hub ? (p) => p.a.path[0] === hub || p.b.path[0] === hub : undefined);
+  // only a fresh joint for every free pair makes sense here (no "another joint" on a random pair)
+  return req && freeCount(project, asmId, req) ? req : null;
+}
+
+/**
+ * Join for one selected instance: it gets the joint with every part it
+ * touches and isn't joined to yet. Null when nothing free touches it.
+ */
+export function newJoinRequestAround(project: Project, asmId: string, id: string, memory: JoinMemory | null = null): JoinRequest | null {
+  const others = getAssembly(project, asmId).children.filter((c) => c.id !== id);
+  const all = others.flatMap((c) => freePairs(project, asmId, id, c.id));
+  return all.length ? requestFromPairs(project, asmId, byFree(project, asmId, all), memory) : null;
+}
+
+/** Pairs of the request that are touching and not joined yet. */
+function freeCount(project: Project, asmId: string, req: JoinRequest): number {
+  const joined = joinedKeys(getAssembly(project, asmId));
+  return [req, ...(req.also ?? [])].filter((p) => !joined.has(pairKey(p)) && contextFor(project, asmId, p.a, p.b)?.contact).length;
 }
 
 /** Open an existing joint, with the joints made together with it, as a join request. */
@@ -109,7 +180,7 @@ export function pairChoices(project: Project, asmId: string, req: JoinRequest): 
   const chosen: JoinPair[] = [{ a: req.a, b: req.b }, ...(req.also ?? [])];
   const keys = new Set(chosen.map(pairKey));
   const out: PairChoice[] = chosen.map((p, i) => ({ ...p, label: label(p), on: true, primary: i === 0 }));
-  for (const p of touchingPairs(project, asmId, req.instA, req.instB)) {
+  for (const p of [...(req.offered ?? []), ...touchingPairs(project, asmId, req.instA, req.instB)]) {
     const k = pairKey(p);
     if (keys.has(k) || joined.has(k)) continue;
     keys.add(k);
@@ -231,7 +302,8 @@ export function applyJoinRequest(project: Project, asmId: string, req: JoinReque
 }
 
 export function swapRequest(project: Project, asmId: string, req: JoinRequest, keepType = true, memory: JoinMemory | null = null): JoinRequest {
-  const swapped = { ...req, a: req.b, b: req.a, ...(req.also ? { also: req.also.map((p) => ({ a: p.b, b: p.a })) } : {}) };
+  const flip = (ps: JoinPair[]) => ps.map((p) => ({ a: p.b, b: p.a }));
+  const swapped = { ...req, a: req.b, b: req.a, ...(req.also ? { also: flip(req.also) } : {}), ...(req.offered ? { offered: flip(req.offered) } : {}) };
   const ctx = contextFor(project, asmId, swapped.a, swapped.b);
   if (!ctx) return swapped;
   const type: JointType = keepType && !JOINT_SPECS[req.type].applicable(ctx) ? req.type : suggestedJointType(ctx);
@@ -257,6 +329,8 @@ export interface PairStatus {
   state: PairState;
   /** joints between the two (ids, at this assembly level) */
   jointIds: string[];
+  /** touching pairs between them with no joint yet (a box part the back isn't nailed to) */
+  free: number;
 }
 
 /** How two context-level instances relate, for the selection bar and inspector. */
@@ -264,11 +338,13 @@ export function pairStatus(project: Project, asmId: string, instA: string, instB
   const jointIds = getAssembly(project, asmId)
     .joints.filter((j) => (j.a.path[0] === instA && j.b.path[0] === instB) || (j.a.path[0] === instB && j.b.path[0] === instA))
     .map((j) => j.id);
-  if (jointIds.length) return { state: 'joined', jointIds };
+  const free = freePairs(project, asmId, instA, instB).length;
+  // partly joined (more parts of a component still touch): Join covers the rest
+  if (jointIds.length) return { state: free ? 'touching' : 'joined', jointIds, free };
   const pairs = candidatePairs(project, asmId, instA, instB);
   const touching = pairs.some((p) => contextFor(project, asmId, p.a, p.b)?.contact);
-  if (touching) return { state: 'touching', jointIds };
-  if (pairs.length) return { state: 'crossing', jointIds };
-  if (overlappingInstances(project, asmId, instA).includes(instB)) return { state: 'overlapping', jointIds };
-  return { state: 'apart', jointIds };
+  if (touching) return { state: 'touching', jointIds, free };
+  if (pairs.length) return { state: 'crossing', jointIds, free };
+  if (overlappingInstances(project, asmId, instA).includes(instB)) return { state: 'overlapping', jointIds, free };
+  return { state: 'apart', jointIds, free };
 }

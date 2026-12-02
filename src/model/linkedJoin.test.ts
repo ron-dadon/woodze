@@ -3,14 +3,14 @@ import { addPart, createProject, duplicateInstances, makeComponent, removeLinked
 import { getAssembly } from './geometry';
 import { quatFromAxes } from './example';
 import { contextFor, JOINT_SPECS } from './joints';
-import { applyJoinRequest, editJoinRequest, newJoinRequest, pairChoices, planJoin, togglePair } from '../ui/joinLogic';
+import { applyJoinRequest, editJoinRequest, newJoinRequest, newJoinRequestAmong, newJoinRequestAround, pairChoices, pairStatus, planJoin, togglePair } from '../ui/joinLogic';
 import type { JoinRequest } from '../store/useStore';
 import type { Project } from './types';
 
 const panel = (name: string, length: number, width: number, thickness = 18): NewPartSpec => ({ name, partType: 'panel', length, width, thickness, material: 'plywood' });
 
 /** A 600 × 700 × 500 box (component) with a 6 mm back panel against its back edges. */
-function cabinet(): { p: Project; box: string; back: string } {
+function cabinet(asComponent = true): { p: Project; box: string; back: string; parts: string[] } {
   let p = createProject();
   const ids: string[] = [];
   const add = (spec: NewPartSpec, pos: [number, number, number], rot?: ReturnType<typeof quatFromAxes>) => {
@@ -24,8 +24,9 @@ function cabinet(): { p: Project; box: string; back: string } {
   ids.push(add(panel('Left side', 664, 500), [-291, 350, 0], upright));
   ids.push(add(panel('Right side', 664, 500), [291, 350, 0], upright));
   const back = add(panel('Back', 600, 700, 6), [0, 350, -253], quatFromAxes([1, 0, 0], [0, 0, 1]));
+  if (!asComponent) return { p, box: '', back, parts: ids };
   const m = makeComponent(p, p.rootId, ids, 'Box');
-  return { p: m.project, box: m.instanceId, back };
+  return { p: m.project, box: m.instanceId, back, parts: ids };
 }
 
 const nails = (p: Project, req: JoinRequest): JoinRequest => {
@@ -118,5 +119,41 @@ describe('joining a part to every part of a component it touches', () => {
     const links = new Set(joints(d).map((j) => j.link));
     expect(joints(d)).toHaveLength(8);
     expect(links.size).toBe(2);
+  });
+});
+
+describe('joining to every touching part when the box is loose parts', () => {
+  it('one selected part joins to every part it touches', () => {
+    const { p, back } = cabinet(false);
+    const req = nails(p, newJoinRequestAround(p, p.rootId, back)!);
+    const q = applyJoinRequest(p, p.rootId, req);
+    expect(joints(q)).toHaveLength(4);
+    expect(joints(q).every((j) => [j.a.path[0], j.b.path[0]].includes(back))).toBe(true);
+    expect(new Set(joints(q).map((j) => j.link)).size).toBe(1);
+    // nothing left to join around it
+    expect(newJoinRequestAround(q, q.rootId, back)).toBeNull();
+  });
+
+  it('several selected: the back pairs start on, the box corners are offered off', () => {
+    const { p, back, parts } = cabinet(false);
+    const req = nails(p, newJoinRequestAmong(p, p.rootId, [back, ...parts])!);
+    const choices = pairChoices(p, p.rootId, req);
+    const on = choices.filter((c) => c.on);
+    expect(on).toHaveLength(4);
+    expect(on.every((c) => [c.a.path[0], c.b.path[0]].includes(back))).toBe(true);
+    // sides against top and bottom
+    expect(choices.filter((c) => !c.on)).toHaveLength(4);
+  });
+
+  it('partly joined: the pair reads as touching and Join covers the rest', () => {
+    const { p, box, back } = cabinet();
+    const first = nails(p, newJoinRequest(p, p.rootId, back, box)!);
+    const q = applyJoinRequest(p, p.rootId, { ...first, also: [] });
+    const st = pairStatus(q, q.rootId, back, box);
+    expect(st.state).toBe('touching');
+    expect(st.free).toBe(3);
+    const r = applyJoinRequest(q, q.rootId, nails(q, newJoinRequest(q, q.rootId, back, box)!));
+    expect(joints(r)).toHaveLength(4);
+    expect(pairStatus(r, r.rootId, back, box).state).toBe('joined');
   });
 });
