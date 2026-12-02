@@ -9,6 +9,7 @@ import { Toasts, useShortcuts } from './ui/Shell';
 import { useStore } from './store/useStore';
 import { startRouting } from './ui/routing';
 import { initPersistence } from './persistence/autosave';
+import { announceUpdateReload } from './ui/staleBuild';
 
 const NARROW = '(max-width: 900px)';
 
@@ -44,6 +45,7 @@ export default function App() {
     void initPersistence().then(() => {
       startRouting();
       setReady(true);
+      announceUpdateReload();
     });
   }, []);
 

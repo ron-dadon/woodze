@@ -35,6 +35,7 @@ import {
 import { enterComponent } from '../viewport/interaction';
 import { applyJoinRequest, candidatePairs, jointOptions, pairStatus, requestContext, swapRequest, type PairStatus } from './joinLogic';
 import { recallParams } from '../model/joinMemory';
+import { isStaleChunkError, reloadForNewVersion } from './staleBuild';
 import { downloadCutListPdf } from './cutlistPdf';
 import { fastenersFor, fastenerTypeFor, matchFastener, type CatalogFastener, type FastenerType } from '../model/fasteners';
 import { setCustomFasteners } from '../persistence/autosave';
@@ -584,7 +585,13 @@ function CutList() {
         <button
           className="btn primary"
           disabled={!cl.parts.length}
-          onClick={() => void downloadCutListPdf(project.name, cl, u).catch((e) => useStore.getState().toast(`Couldn’t make the PDF: ${(e as Error).message}`, 'error'))}
+          onClick={() =>
+            void downloadCutListPdf(project.name, cl, u).catch((e) =>
+              isStaleChunkError(e)
+                ? reloadForNewVersion('Open the cut list and tap Printable PDF again.')
+                : useStore.getState().toast(`Couldn’t make the PDF: ${(e as Error).message}`, 'error'),
+            )
+          }
           data-testid="cutlist-pdf"
         >
           <Icon name="export" /> Printable PDF
