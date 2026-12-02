@@ -51,6 +51,18 @@ export const LONG_PRESS_MS = 450;
 let lastTap = { id: '', time: 0 };
 let activeCleanup: (() => void) | null = null;
 
+/**
+ * Double tap: a component opens for editing; a part opens its settings (on
+ * narrow screens the inspector is a sheet that starts closed).
+ */
+function openOrEnter(instanceId: string) {
+  const s = useStore.getState();
+  const inst = getAssembly(s.project, getContextAssemblyId()).children.find((c) => c.id === instanceId);
+  const def = inst && s.project.definitions[inst.defId];
+  if (def?.kind === 'assembly') enterComponent(instanceId);
+  else if (def) s.set({ rightOpen: true, rightTab: 'inspector' });
+}
+
 /** Enter a component instance (edit its definition in place). */
 export function enterComponent(instanceId: string) {
   const s = useStore.getState();
@@ -279,7 +291,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     const now = performance.now();
     if (lastTap.id === target && now - lastTap.time < DOUBLE_TAP_MS) {
       lastTap = { id: '', time: 0 };
-      enterComponent(target);
+      openOrEnter(target);
     } else lastTap = { id: target, time: now };
   };
 
