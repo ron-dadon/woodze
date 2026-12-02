@@ -59,6 +59,11 @@ export interface Joint {
   /** "inserted" part */
   b: PartRef;
   params: JointParams;
+  /**
+   * Joints made together in one join (a back panel nailed to every part of a
+   * box it touches) share a link id: they are listed, edited and deleted as one.
+   */
+  link?: string;
 }
 
 export interface AssemblyDef {

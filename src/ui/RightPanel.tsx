@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
-import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
+import { countUsages, eulerDegFromQuat, jointGroup, linkedJoints, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
 import { evaluateJoint, fastenerBite, jointAdvice, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
@@ -33,7 +33,7 @@ import {
   startJoin,
 } from './actions';
 import { enterComponent } from '../viewport/interaction';
-import { applyJoinRequest, candidatePairs, jointOptions, pairStatus, requestContext, swapRequest, type PairStatus } from './joinLogic';
+import { applyJoinRequest, jointOptions, pairChoices, pairKey, pairStatus, planJoin, requestContext, swapRequest, togglePair, type PairStatus } from './joinLogic';
 import { recallParams } from '../model/joinMemory';
 import { isStaleChunkError, reloadForNewVersion } from './staleBuild';
 import { downloadCutListPdf } from './cutlistPdf';
@@ -69,6 +69,24 @@ function pathName(project: Project, asmId: string, path: string[]) {
 
 // ------------------------------------------------------------------ joints list
 
+/** "Back ↔ Box › Left side, Top, Right side" for joints made in one join. */
+function linkedLabel(project: Project, asmId: string, members: Joint[]): string {
+  const full = (path: string[]) => pathName(project, asmId, path);
+  const leaf = (path: string[]) => full(path).split(' › ').pop();
+  const [j] = members;
+  if (members.length === 1) return `${full(j.a.path)} ↔ ${full(j.b.path)}`;
+  const same = (side: 'a' | 'b') => members.every((m) => m[side].path.join('/') === j[side].path.join('/'));
+  // the parts of one component: "Box › Left side, Top"
+  const many = (side: 'a' | 'b') => {
+    const top = j[side].path[0];
+    const leaves = members.map((m) => leaf(m[side].path)).join(', ');
+    return members.every((m) => m[side].path[0] === top && m[side].path.length > 1) ? `${full([top])} › ${leaves}` : leaves;
+  };
+  if (same('a')) return `${full(j.a.path)} ↔ ${many('b')}`;
+  if (same('b')) return `${many('a')} ↔ ${full(j.b.path)}`;
+  return members.map((m) => `${leaf(m.a.path)} ↔ ${leaf(m.b.path)}`).join('; ');
+}
+
 function JointList({ filter }: { filter?: string }) {
   const project = useStore((s) => s.project);
   const set = useStore((s) => s.set);
@@ -78,25 +96,36 @@ function JointList({ filter }: { filter?: string }) {
   // the list can disappear under the pointer (edit opens the join panel): drop the highlight
   useEffect(() => () => useStore.getState().set({ hoverJoint: null }), []);
   const asm = getAssembly(project, asmId);
-  const joints = asm.joints.filter((j) => !filter || j.a.path[0] === filter || j.b.path[0] === filter);
+  // joints made together in one join are one row
+  const rows: Joint[][] = [];
+  const seen = new Set<string>();
+  for (const j of asm.joints) {
+    if (seen.has(j.id)) continue;
+    const members = linkedJoints(asm, j.id);
+    members.forEach((m) => seen.add(m.id));
+    if (!filter || members.some((m) => m.a.path[0] === filter || m.b.path[0] === filter)) rows.push(members);
+  }
   // fastener clashes, per joint at this level
   const scene = useMemo(() => buildSceneData(project, contextPath, null), [project, contextPath]);
-  if (!joints.length) return <p className="empty">No joints yet.</p>;
+  if (!rows.length) return <p className="empty">No joints yet.</p>;
   const edit = (j: Joint) => editJoint(j.id);
   return (
     <div className="list-card">
-      {joints.map((j) => {
-        const ev = evaluateJoint(project, asmId, j);
-        const status = scene.joints.find((x) => x.joint.id === j.id);
+      {rows.map((members) => {
+        const j = members[0];
+        const ids = new Set(members.map((m) => m.id));
+        const ev = members.map((m) => evaluateJoint(project, asmId, m)).find((e) => !e.ok) ?? { ok: true as const };
+        const statuses = scene.joints.filter((x) => ids.has(x.joint.id));
+        const status = statuses.length ? { clashes: statuses.reduce((n, x) => n + x.clashes, 0), crossed: statuses.reduce((n, x) => n + x.crossed, 0) } : undefined;
         const clashes = (status?.clashes ?? 0) + (status?.crossed ?? 0);
-        const mineHit = scene.clashes.filter((c) => c.jointA === j.id);
+        const mineHit = scene.clashes.filter((c) => ids.has(c.jointA));
         const targets = [
           ...new Set(
-            mineHit.map((c) => (c.kind === 'cut' ? `the cut of ${jointLabel(project, asmId, c.jointB)}` : c.jointB === j.id ? 'each other' : jointLabel(project, asmId, c.jointB))),
+            mineHit.map((c) => (c.kind === 'cut' ? `the cut of ${jointLabel(project, asmId, c.jointB)}` : ids.has(c.jointB) ? 'each other' : jointLabel(project, asmId, c.jointB))),
           ),
         ];
-        const crossers = [...new Set(scene.clashes.filter((c) => c.kind === 'cut' && c.jointB === j.id).map((c) => jointLabel(project, asmId, c.jointA)))];
-        const hitBy = [...new Set(scene.clashes.filter((c) => c.kind === 'fastener' && c.jointB === j.id && c.jointA !== j.id).map((c) => jointLabel(project, asmId, c.jointA)))];
+        const crossers = [...new Set(scene.clashes.filter((c) => c.kind === 'cut' && ids.has(c.jointB)).map((c) => jointLabel(project, asmId, c.jointA)))];
+        const hitBy = [...new Set(scene.clashes.filter((c) => c.kind === 'fastener' && ids.has(c.jointB) && !ids.has(c.jointA)).map((c) => jointLabel(project, asmId, c.jointA)))];
         return (
           <div
             key={j.id}
@@ -116,10 +145,8 @@ function JointList({ filter }: { filter?: string }) {
           >
             <div className="grow col">
               <span className="strong">{JOINT_SPECS[j.type]?.label ?? j.type}</span>
-              <small className="soft">
-                {pathName(project, asmId, j.a.path)} ↔ {pathName(project, asmId, j.b.path)}
-              </small>
-              {!ev.ok && <small className="danger-text">{ev.reason}</small>}
+              <small className="soft">{linkedLabel(project, asmId, members)}</small>
+              {!ev.ok && <small className="danger-text">{'reason' in ev ? ev.reason : ''}</small>}
               {(status?.clashes ?? 0) > 0 && (
                 <small className="danger-text">
                   {status!.clashes} fastener{status!.clashes > 1 ? 's' : ''} {status!.clashes > 1 ? 'hit' : 'hits'} {[...targets, ...hitBy].join(', ') || 'other hardware'}
@@ -816,7 +843,9 @@ function JoinClashWarning({ join }: { join: JoinRequest }) {
     try {
       const before = new Set(Object.values(project.definitions).flatMap((d) => (d.kind === 'assembly' ? (d as AssemblyDef).joints.map((j) => j.id) : [])));
       const preview = applyJoinRequest(project, asmId, join);
-      const mine = (id: string) => (join.jointId ? id === join.jointId : !before.has(id));
+      // the joints this join makes or edits (with the ones linked to the edited joint)
+      const linked = new Set(join.jointId ? linkedJoints(getAssembly(preview, asmId), join.jointId).map((j) => j.id) : []);
+      const mine = (id: string) => !before.has(id) || linked.has(id);
       const d = buildSceneData(preview, contextPath, null);
       const hits = d.clashes.filter((c) => mine(c.jointA) || mine(c.jointB));
       if (!hits.length) return null;
@@ -868,7 +897,8 @@ function JoinPanel() {
   const set = useStore((s) => s.set);
   const asmId = useContextAssemblyId();
   const ctx = useMemo(() => requestContext(project, asmId, join), [project, asmId, join]);
-  const pairs = useMemo(() => (join.jointId ? [] : candidatePairs(project, asmId, join.instA, join.instB)), [project, asmId, join.jointId, join.instA, join.instB]);
+  const pairs = useMemo(() => pairChoices(project, asmId, join), [project, asmId, join]);
+  const plan = useMemo(() => planJoin(project, asmId, join), [project, asmId, join]);
   const update = (patch: Partial<typeof join>) => set({ join: { ...join, ...patch } });
   // keyboard / screen-reader users land in the panel when a join starts
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -890,43 +920,53 @@ function JoinPanel() {
   const spec = JOINT_SPECS[join.type];
   const result = spec.compute(ctx, join.params);
   const bite = join.type === 'screws' || join.type === 'nails' ? fastenerBite(ctx, join.params) : null;
-  const count = result.ok ? (result.features.fasteners?.length ?? 0) : 0;
+  const count = result.ok ? plan.reduce((n, x) => n + (x.skip ? 0 : x.fasteners), 0) : 0;
+  const pairCount = plan.filter((x) => !x.skip).length;
+  const skipOf = new Map(plan.map((x) => [pairKey(x), x.skip]));
+  const leaf = (path: string[]) => pathName(project, asmId, path).split(' › ').pop();
   const pick = (type: JointType) => update({ type, params: recallParams(useStore.getState().joinMemory, type, ctx) });
   const nameA = pathName(project, asmId, join.a.path).split(' › ').pop();
   const nameB = pathName(project, asmId, join.b.path).split(' › ').pop();
-  const applyLabel = count ? `${join.jointId ? 'Update' : 'Apply'} join · ${count} ${spec.label.toLowerCase().replace(' / brads', '')}` : join.jointId ? 'Update join' : 'Apply join';
+  const verb = `${join.jointId ? 'Update' : 'Apply'} join`;
+  const applyLabel = count
+    ? `${verb} · ${count} ${spec.label.toLowerCase().replace(' / brads', '')}`
+    : pairCount > 1
+      ? `${verb} · ${pairCount} pairs`
+      : verb;
 
   return (
     <div className="join-panel" data-testid="join-panel">
       <div className="panel-head">
         <h2 className="panel-title big" tabIndex={-1} ref={titleRef}>
-          {join.jointId ? 'Edit join' : 'Join'} {nameA} to {nameB}
+          {join.jointId ? 'Edit join' : 'Join'}{' '}
+          {pairCount > 1 ? `${displayName(project, asmId, join.instA)} to ${displayName(project, asmId, join.instB)} · ${pairCount} pairs` : `${nameA} to ${nameB}`}
         </h2>
         <small className="soft">{contactSentence(ctx, project.units)}</small>
       </div>
       <div className="panel-scroll">
         <section className="panel-section">
           {pairs.length > 1 && (
-            <label className="field">
-              <span>Touching parts</span>
-              <div className="select-wrap">
-                <select
-                  value={pairs.findIndex((p) => p.a.path.join() === join.a.path.join() && p.b.path.join() === join.b.path.join())}
-                  onChange={(e) => {
-                    const p = pairs[Number(e.target.value)];
-                    const c = p && requestContext(project, asmId, p);
-                    if (c) update({ a: p.a, b: p.b, params: JOINT_SPECS[join.type].defaults(c) });
-                  }}
-                >
-                  {pairs.map((p, i) => (
-                    <option key={i} value={i}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-                <Icon name="chevronDown" size={18} />
-              </div>
-            </label>
+            <div className="col" style={{ gap: 8 }} role="group" aria-label="Touching parts" data-testid="join-pairs">
+              <span className="strong">
+                Touching parts · {pairCount} of {pairs.length} selected
+              </span>
+              {pairs.map((p) => {
+                const skip = p.on ? skipOf.get(pairKey(p)) : null;
+                return (
+                  <Toggle
+                    key={pairKey(p)}
+                    on={p.on}
+                    // the edited joint stays; a new join keeps at least one pair
+                    disabled={p.primary && (!!join.jointId || !join.also?.length)}
+                    onChange={(on) => set({ join: togglePair(project, asmId, join, p, on) })}
+                    title={`${leaf(p.a.path)} ↔ ${leaf(p.b.path)}`}
+                    sub={skip ? `Skipped: ${skip}` : p.primary && pairs.length > 1 ? 'Settings below are for this pair' : undefined}
+                    testId="join-pair"
+                  />
+                );
+              })}
+              {pairCount > 1 && <small className="hint">The other pairs get the same method, with the settings you change applied on top of their own suggestions.</small>}
+            </div>
           )}
           <div className="ab-row">
             <div className="col grow min0">

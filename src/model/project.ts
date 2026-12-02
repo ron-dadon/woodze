@@ -258,6 +258,7 @@ export function duplicateInstances(
       map.set(id, ni.id);
       asm.children.push(ni);
     }
+    const relink = relinker();
     for (const j of [...asm.joints]) {
       const na = map.get(j.a.path[0]);
       const nb = map.get(j.b.path[0]);
@@ -265,6 +266,7 @@ export function duplicateInstances(
         asm.joints.push({
           ...clone(j),
           id: newId('j'),
+          ...relink(j.link),
           a: { path: [na, ...j.a.path.slice(1)] },
           b: { path: [nb, ...j.b.path.slice(1)] },
         });
@@ -337,8 +339,9 @@ export function addJoint(
   a: PartRef,
   b: PartRef,
   params: JointParams,
+  link?: string,
 ): { project: Project; jointId: string } {
-  const joint: Joint = { id: newId('j'), type, a: clone(a), b: clone(b), params: clone(params) };
+  const joint: Joint = { id: newId('j'), type, a: clone(a), b: clone(b), params: clone(params), ...(link ? { link } : {}) };
   const p = editAssembly(project, assemblyId, (asm) => {
     asm.joints.push(joint);
   });
@@ -348,7 +351,12 @@ export function addJoint(
 export function updateJoint(project: Project, assemblyId: string, jointId: string, patch: Partial<Omit<Joint, 'id'>>): Project {
   return editAssembly(project, assemblyId, (asm) => {
     const j = asm.joints.find((x) => x.id === jointId);
-    if (j) Object.assign(j, clone(patch));
+    if (!j) return;
+    // an undefined value removes that (optional) field
+    for (const [k, v] of Object.entries(patch) as [keyof Joint, unknown][]) {
+      if (v === undefined) delete (j as Partial<Joint>)[k];
+      else Object.assign(j, { [k]: clone(v) });
+    }
   });
 }
 
@@ -356,6 +364,31 @@ export function removeJoint(project: Project, assemblyId: string, jointId: strin
   return editAssembly(project, assemblyId, (asm) => {
     asm.joints = asm.joints.filter((j) => j.id !== jointId);
   });
+}
+
+/** The joint and every joint made together with it (same link), in list order. */
+export function linkedJoints(asm: AssemblyDef, jointId: string): Joint[] {
+  const j = asm.joints.find((x) => x.id === jointId);
+  if (!j) return [];
+  return j.link ? asm.joints.filter((x) => x.link === j.link) : [j];
+}
+
+/** Remove a joint together with the joints linked to it. */
+export function removeLinkedJoints(project: Project, assemblyId: string, jointId: string): Project {
+  const ids = new Set(linkedJoints(getAssembly(project, assemblyId), jointId).map((j) => j.id));
+  return editAssembly(project, assemblyId, (asm) => {
+    asm.joints = asm.joints.filter((j) => !ids.has(j.id));
+  });
+}
+
+/** Fresh link ids for copied joints, so copies don't edit together with the originals. */
+function relinker(): (link: string | undefined) => { link?: string } {
+  const map = new Map<string, string>();
+  return (link) => {
+    if (!link) return {};
+    if (!map.has(link)) map.set(link, newId('lnk'));
+    return { link: map.get(link)! };
+  };
 }
 
 /** Instances connected (transitively, via joints of this assembly) to the given ones. */
@@ -448,7 +481,8 @@ export function explodeInstance(project: Project, assemblyId: string, instanceId
     const idx = asm.children.findIndex((c) => c.id === instanceId);
     asm.children.splice(idx, 1, ...added);
     const remap = (r: PartRef): PartRef => ({ path: [map.get(r.path[0]) ?? r.path[0], ...r.path.slice(1)] });
-    for (const j of def.joints) asm.joints.push({ ...clone(j), id: newId('j'), a: remap(j.a), b: remap(j.b) });
+    const relink = relinker();
+    for (const j of def.joints) asm.joints.push({ ...clone(j), id: newId('j'), ...relink(j.link), a: remap(j.a), b: remap(j.b) });
     const lift = (r: PartRef): PartRef => (r.path[0] === instanceId ? remap({ path: r.path.slice(1) }) : r);
     asm.joints = asm.joints.map((j) => ({ ...j, a: lift(j.a), b: lift(j.b) }));
   });

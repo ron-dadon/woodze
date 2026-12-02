@@ -5,9 +5,11 @@ import { Matrix3, Vector3 } from 'three';
 import type { JointType, PartRef, Project, Vec3 } from '../model/types';
 import { getAssembly, leavesOfInstance } from '../model/geometry';
 import { applicableJoints, contextFor, JOINT_SPECS, makeContext, shouldSwap, suggestedJointType, type JointContext } from '../model/joints';
-import { addJoint, jointGroup, translateInstances, updateJoint } from '../model/project';
-import type { JoinRequest } from '../store/useStore';
-import { recallJoin, recallParams, type JoinMemory } from '../model/joinMemory';
+import type { AssemblyDef, JointParams } from '../model/types';
+import { addJoint, jointGroup, linkedJoints, removeJoint, translateInstances, updateJoint } from '../model/project';
+import { newId } from '../model/ids';
+import type { JoinPair, JoinRequest } from '../store/useStore';
+import { recallJoin, recallParams, rememberJoin, type JoinMemory } from '../model/joinMemory';
 import { overlappingInstances } from '../model/overlaps';
 import { displayName, pathLabel } from '../model/names';
 
@@ -41,12 +43,138 @@ export function candidatePairs(project: Project, asmId: string, instA: string, i
   return out.sort((p, q) => q.score - p.score);
 }
 
-/** Build a new join request for two selected instances (null if they don't touch). */
+/** Same two parts, either way round. */
+export function pairKey(p: JoinPair): string {
+  return [p.a.path.join('/'), p.b.path.join('/')].sort().join('|');
+}
+
+/** Pairs already joined at this level, except by the joints in `skip`. */
+function joinedKeys(asm: AssemblyDef, skip: Set<string> = new Set()): Set<string> {
+  return new Set(asm.joints.filter((j) => !skip.has(j.id)).map(pairKey));
+}
+
+/** Leaf pairs between the two instances whose faces touch (not just crossing). */
+function touchingPairs(project: Project, asmId: string, instA: string, instB: string): CandidatePair[] {
+  return candidatePairs(project, asmId, instA, instB).filter((p) => contextFor(project, asmId, p.a, p.b)?.contact);
+}
+
+/**
+ * Build a new join request for two selected instances (null if they don't touch).
+ * When one is a component, every part of it that touches the other gets the
+ * joint too (unless that pair is already joined): nail a back panel onto a box
+ * in one go.
+ */
 export function newJoinRequest(project: Project, asmId: string, instA: string, instB: string, memory: JoinMemory | null = null): JoinRequest | null {
-  const pair = candidatePairs(project, asmId, instA, instB)[0];
-  if (!pair) return null;
+  const all = candidatePairs(project, asmId, instA, instB);
+  if (!all.length) return null;
+  const joined = joinedKeys(getAssembly(project, asmId));
+  const free = touchingPairs(project, asmId, instA, instB).filter((p) => !joined.has(pairKey(p)));
+  const pair = free[0] ?? all[0];
   const ctx = contextFor(project, asmId, pair.a, pair.b)!;
-  return { instA, instB, a: pair.a, b: pair.b, ...recallJoin(memory, ctx) };
+  const also = free.filter((p) => p !== pair).map(({ a, b }) => ({ a, b }));
+  return { instA, instB, a: pair.a, b: pair.b, ...recallJoin(memory, ctx), ...(also.length ? { also } : {}) };
+}
+
+/** Open an existing joint, with the joints made together with it, as a join request. */
+export function editJoinRequest(project: Project, asmId: string, jointId: string): JoinRequest | null {
+  const [j, ...rest] = orderedLinked(getAssembly(project, asmId), jointId);
+  if (!j) return null;
+  const also = rest.map(({ a, b }) => ({ a, b }));
+  return { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params, ...(also.length ? { also } : {}) };
+}
+
+/** Linked joints with `jointId` first. */
+function orderedLinked(asm: AssemblyDef, jointId: string) {
+  const all = linkedJoints(asm, jointId);
+  return [...all.filter((j) => j.id === jointId), ...all.filter((j) => j.id !== jointId)];
+}
+
+export interface PairChoice extends JoinPair {
+  label: string;
+  /** part of the request (checked) */
+  on: boolean;
+  /** the pair whose settings the panel shows */
+  primary: boolean;
+}
+
+/**
+ * Touching pairs the join panel offers: the request's own pairs plus the other
+ * touching, not yet joined pairs between the two instances.
+ */
+export function pairChoices(project: Project, asmId: string, req: JoinRequest): PairChoice[] {
+  const asm = getAssembly(project, asmId);
+  const mine = req.jointId ? new Set(linkedJoints(asm, req.jointId).map((j) => j.id)) : new Set<string>();
+  const joined = joinedKeys(asm, mine);
+  const label = (p: JoinPair) => `${pathLabel(project, asmId, p.a.path)} ↔ ${pathLabel(project, asmId, p.b.path)}`;
+  const chosen: JoinPair[] = [{ a: req.a, b: req.b }, ...(req.also ?? [])];
+  const keys = new Set(chosen.map(pairKey));
+  const out: PairChoice[] = chosen.map((p, i) => ({ ...p, label: label(p), on: true, primary: i === 0 }));
+  for (const p of touchingPairs(project, asmId, req.instA, req.instB)) {
+    const k = pairKey(p);
+    if (keys.has(k) || joined.has(k)) continue;
+    keys.add(k);
+    out.push({ a: p.a, b: p.b, label: label(p), on: false, primary: false });
+  }
+  return out;
+}
+
+/** Tick / untick a pair in the request. Unticking the main pair hands its role (and changed settings) to the next one. */
+export function togglePair(project: Project, asmId: string, req: JoinRequest, pair: JoinPair, on: boolean): JoinRequest {
+  const k = pairKey(pair);
+  const also = req.also ?? [];
+  if (on) return also.some((p) => pairKey(p) === k) || pairKey(req) === k ? req : { ...req, also: [...also, { a: pair.a, b: pair.b }] };
+  if (pairKey(req) !== k) return { ...req, also: also.filter((p) => pairKey(p) !== k) };
+  // the main pair (never when editing: that joint is what's being edited)
+  if (req.jointId || !also.length) return req;
+  const [next, ...rest] = also;
+  const ctx = contextFor(project, asmId, req.a, req.b);
+  const nctx = contextFor(project, asmId, next.a, next.b);
+  if (!ctx || !nctx) return req;
+  return { ...req, a: next.a, b: next.b, params: carryParams(req.type, req.params, ctx, nctx), also: rest };
+}
+
+/** The settings changed from the suggestion on `from`, on top of the suggestion for `to`. */
+function carryParams(type: JointType, params: JointParams, from: JointContext, to: JointContext): JointParams {
+  const mem = rememberJoin(null, type, params, JOINT_SPECS[type].defaults(from));
+  return recallParams(mem, type, to);
+}
+
+export interface PlannedJoint extends JoinPair {
+  params: JointParams;
+  /** null when this pair gets the joint, else why not */
+  skip: string | null;
+  fasteners: number;
+}
+
+/** Joints this request makes, one per pair (main pair first). */
+export function planJoin(project: Project, asmId: string, req: JoinRequest): PlannedJoint[] {
+  const spec = JOINT_SPECS[req.type];
+  const main = contextFor(project, asmId, req.a, req.b);
+  const count = (ctx: JointContext | null, params: JointParams) => {
+    const r = ctx && spec.compute(ctx, params);
+    return r && r.ok ? (r.features.fasteners?.length ?? 0) : 0;
+  };
+  const out: PlannedJoint[] = [{ a: req.a, b: req.b, params: req.params, skip: null, fasteners: count(main, req.params) }];
+  for (const p of req.also ?? []) {
+    const ctx = contextFor(project, asmId, p.a, p.b);
+    if (!ctx || !main) {
+      out.push({ ...p, params: {}, skip: 'A part no longer exists.', fasteners: 0 });
+      continue;
+    }
+    if (spec.moveB) {
+      out.push({ ...p, params: {}, skip: `${spec.label} joins one pair at a time.`, fasteners: 0 });
+      continue;
+    }
+    const reason = spec.applicable(ctx);
+    if (reason) {
+      out.push({ ...p, params: {}, skip: reason, fasteners: 0 });
+      continue;
+    }
+    const params = carryParams(req.type, req.params, main, ctx);
+    const r = spec.compute(ctx, params);
+    out.push(r.ok ? { ...p, params, skip: null, fasteners: r.features.fasteners?.length ?? 0 } : { ...p, params, skip: r.reason, fasteners: 0 });
+  }
+  return out;
 }
 
 export function requestContext(project: Project, asmId: string, req: Pick<JoinRequest, 'a' | 'b'>): JointContext | null {
@@ -69,10 +197,25 @@ function creationMove(project: Project, asmId: string, req: JoinRequest): Vec3 |
   return [v.x, v.y, v.z];
 }
 
-/** Apply a join request to a project (create or update the joint). */
+/** Apply a join request to a project (create or update the joint and the ones linked to it). */
 export function applyJoinRequest(project: Project, asmId: string, req: JoinRequest): Project {
+  const plan = planJoin(project, asmId, req).filter((x) => !x.skip);
   if (req.jointId) {
-    return updateJoint(project, asmId, req.jointId, { type: req.type, a: req.a, b: req.b, params: req.params });
+    const members = orderedLinked(getAssembly(project, asmId), req.jointId);
+    const link = plan.length > 1 ? (members.find((j) => j.link)?.link ?? newId('lnk')) : undefined;
+    const byKey = new Map(members.map((j) => [pairKey(j), j]));
+    let p = project;
+    for (const [i, x] of plan.entries()) {
+      // the edited joint keeps its id; other pairs update their joint or get a new one
+      const existing = i === 0 ? members[0] : byKey.get(pairKey(x));
+      byKey.delete(pairKey(x));
+      if (existing) p = updateJoint(p, asmId, existing.id, { type: req.type, a: x.a, b: x.b, params: x.params, link });
+      else p = addJoint(p, asmId, req.type, x.a, x.b, x.params, link).project;
+    }
+    // unticked (or no longer possible): those joints go
+    for (const j of byKey.values()) if (j.id !== req.jointId) p = removeJoint(p, asmId, j.id);
+    if (!link) p = updateJoint(p, asmId, req.jointId, { link: undefined });
+    return p;
   }
   let p = project;
   const mv = creationMove(p, asmId, req);
@@ -82,11 +225,13 @@ export function applyJoinRequest(project: Project, asmId: string, req: JoinReque
     const group = jointGroup(p, asmId, [req.b.path[0]]);
     if (!group.includes(req.a.path[0])) p = translateInstances(p, asmId, group, mv);
   }
-  return addJoint(p, asmId, req.type, req.a, req.b, req.params).project;
+  const link = plan.length > 1 ? newId('lnk') : undefined;
+  for (const x of plan) p = addJoint(p, asmId, req.type, x.a, x.b, x.params, link).project;
+  return p;
 }
 
 export function swapRequest(project: Project, asmId: string, req: JoinRequest, keepType = true, memory: JoinMemory | null = null): JoinRequest {
-  const swapped = { ...req, a: req.b, b: req.a };
+  const swapped = { ...req, a: req.b, b: req.a, ...(req.also ? { also: req.also.map((p) => ({ a: p.b, b: p.a })) } : {}) };
   const ctx = contextFor(project, asmId, swapped.a, swapped.b);
   if (!ctx) return swapped;
   const type: JointType = keepType && !JOINT_SPECS[req.type].applicable(ctx) ? req.type : suggestedJointType(ctx);

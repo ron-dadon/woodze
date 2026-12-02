@@ -26,6 +26,7 @@ const joint = z.object({
   a: partRef,
   b: partRef,
   params: z.record(z.string(), z.union([finite, z.string(), z.boolean(), z.array(finite)])),
+  link: z.string().min(1).optional(),
 });
 
 const partDef = z.object({

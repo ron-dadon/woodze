@@ -37,6 +37,17 @@ export interface JoinRequest {
   b: PartRef;
   type: JointType;
   params: JointParams;
+  /**
+   * More touching part pairs that get the same joint (a back panel nailed to
+   * every part of a box). Each gets the settings changed for a / b on top of
+   * its own suggestions. Ignored for joints that move a part (half lap).
+   */
+  also?: JoinPair[];
+}
+
+export interface JoinPair {
+  a: PartRef;
+  b: PartRef;
 }
 
 export type LeftPanel = 'library' | 'scene' | null;
