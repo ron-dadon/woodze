@@ -97,3 +97,59 @@ export function Logo({ size = 40 }: { size?: number }) {
     </span>
   );
 }
+
+/*
+ * View-direction icons: a small wire cube (front face square, depth receding
+ * up-right) with the face you'll look at filled in (accent colour via .vi-face), the way CAD view menus
+ * show them. Faces hidden from this corner (back, left, bottom) keep their
+ * dashed edges so the fill reads as "behind". Iso shades the three faces
+ * you see from the default corner.
+ */
+const CUBE_FACE = {
+  front: 'M4 9h11v11H4z',
+  back: 'M9 4h11v11H9z',
+  top: 'M4 9l5-5h11l-5 5z',
+  bottom: 'M4 20l5-5h11l-5 5z',
+  right: 'M15 9l5-5v11l-5 5z',
+  left: 'M4 9l5-5v11l-5 5z',
+} as const;
+export type CubeView = keyof typeof CUBE_FACE | 'iso';
+const CUBE_VISIBLE = 'M4 9h11v11H4zM4 9l5-5h11v11l-5 5M15 9l5-5';
+const CUBE_HIDDEN = 'M9 4v11M9 15H20M9 15l-5 5';
+
+export function ViewIcon({ view, size = 24 }: { view: CubeView; size?: number }) {
+  const hiddenFace = view === 'back' || view === 'left' || view === 'bottom';
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+      {view === 'iso' ? (
+        <>
+          <path className="vi-face" d={CUBE_FACE.top} fill="currentColor" fillOpacity={0.3} stroke="none" />
+          <path className="vi-face" d={CUBE_FACE.front} fill="currentColor" fillOpacity={0.75} stroke="none" />
+          <path className="vi-face" d={CUBE_FACE.right} fill="currentColor" fillOpacity={0.5} stroke="none" />
+        </>
+      ) : (
+        <path className="vi-face" d={CUBE_FACE[view]} fill="currentColor" fillOpacity={hiddenFace ? 0.45 : 0.75} stroke="none" />
+      )}
+      <path d={CUBE_HIDDEN} strokeWidth={hiddenFace ? 1.3 : 1} strokeDasharray="1.6 1.8" opacity={hiddenFace ? 1 : 0.55} />
+      <path d={CUBE_VISIBLE} />
+    </svg>
+  );
+}
+
+/**
+ * Projection icons. Orthographic: a cube whose depth edges stay parallel.
+ * Perspective: the back face shrinks and the depth edges converge toward a
+ * vanishing point (marked with a dot).
+ */
+export function ProjectionIcon({ mode, size = 24 }: { mode: 'perspective' | 'orthographic'; size?: number }) {
+  const ortho = mode === 'orthographic';
+  const front = ortho ? 'M3 10h10v10H3z' : 'M2 8h12v12H2z';
+  const rest = ortho ? 'M3 10l6-6h10v10l-6 6M13 10l6-6' : 'M2 8l10-2h6v6l-4 8M14 8l4-2';
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+      <path d={front} fill="currentColor" fillOpacity={0.3} />
+      <path d={rest} />
+      {!ortho && <circle cx={22} cy={4} r={1.2} fill="currentColor" stroke="none" />}
+    </svg>
+  );
+}
