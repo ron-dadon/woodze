@@ -6,6 +6,7 @@ import { countUsages, renameDefinition } from '../model/project';
 import { prettyLength } from '../model/units';
 import type { AssemblyDef, Project } from '../model/types';
 import { Icon } from './Icon';
+import { labelsOf } from '../model/names';
 import { TextInput } from './controls';
 import { IsoBoxes } from './IsoPreview';
 import { insertComponentDef, removeComponentDef } from './actions';
@@ -87,6 +88,7 @@ function Scene() {
   const select = useStore((s) => s.select);
   const asmId = useContextAssemblyId();
   const asm = getAssembly(project, asmId);
+  const labels = labelsOf(project, asm);
   return (
     <>
       {!asm.children.length && <p className="empty">Nothing here yet. Tap Add part.</p>}
@@ -103,7 +105,7 @@ function Scene() {
                 onClick={(e) => select([c.id], e.shiftKey || e.metaKey || e.ctrlKey ? 'toggle' : 'replace')}
               >
                 <Icon name={isComp ? 'component' : 'addPart'} size={18} />
-                <span className="grow ellipsis">{c.name ?? def?.name}</span>
+                <span className="grow ellipsis">{labels.get(c.id)}</span>
                 {def?.kind === 'part' && (
                   <small className="mono soft">
                     {prettyLength(def.thickness, project.units, { suffix: false })}×{prettyLength(def.width, project.units, { suffix: false })}×

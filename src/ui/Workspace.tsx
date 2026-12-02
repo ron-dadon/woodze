@@ -8,11 +8,11 @@ import { getAssembly } from '../model/geometry';
 import { JOINT_SPECS, planeAxes } from '../model/joints';
 import { prettyLength } from '../model/units';
 import type { AssemblyDef, Project, Units } from '../model/types';
-import { setUnits } from '../model/project';
+import { renameProject, setUnits } from '../model/project';
 import type { SnapGuide } from '../model/snapping';
 import { closeMate, startMate } from './mateLogic';
 import { Icon, ProjectionIcon, ViewIcon } from './Icon';
-import { Segmented } from './controls';
+import { Segmented, TextInput } from './controls';
 import { buildSceneData } from '../viewport/sceneData';
 import {
   contactsOf,
@@ -34,6 +34,7 @@ import {
 import { enterComponent } from '../viewport/interaction';
 import { instanceLabel, pairStatus, requestContext, type PairStatus } from './joinLogic';
 import { useMenu } from './a11y';
+import { displayName } from '../model/names';
 
 // ------------------------------------------------------------------ header
 
@@ -88,7 +89,9 @@ export function Header() {
         <Icon name="back" size={22} />
       </button>
       <div className="title-block">
-        <h1 className="project-title">{name}</h1>
+        <h1 className="project-title">
+          <TextInput className="title-input header-title" value={name} ariaLabel="Project name" onCommit={(v) => s().commit(renameProject(s().project, v))} testId="project-name" />
+        </h1>
         <div className={`save-status ${signedIn ? saveState : `local ${saveState}`}`} data-testid="save-state">
           <span className="dot" />
           <span>{saveLabel(saveState, signedIn)}</span>
@@ -541,7 +544,7 @@ function JoinChips() {
       const inst = asm.children.find((c) => c.id === id);
       const d = inst && project.definitions[inst.defId];
       if (!d) break;
-      name = inst?.name ?? d.name;
+      name = displayName(project, a, id);
       if (d.kind === 'part') detail = `${d.material === 'plywood' ? 'Birch ply' : d.material[0].toUpperCase() + d.material.slice(1)} ${prettyLength(d.thickness, project.units)}`;
       a = d.id;
     }
@@ -702,7 +705,9 @@ function DimLine({ len, marks, units }: { len: number; marks: number[]; units: U
 function ContextBanner() {
   const contextPath = useStore((s) => s.contextPath);
   const project = useStore((s) => s.project);
-  if (!contextPath.length) return null;
+  // hidden while joining: it covered the A / B chips, and Done would leave mid-join
+  const join = useStore((s) => s.join);
+  if (!contextPath.length || join) return null;
   let asmId = project.rootId;
   const names: string[] = [];
   for (const id of contextPath) {

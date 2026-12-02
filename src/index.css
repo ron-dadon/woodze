@@ -239,6 +239,10 @@ code {
 }
 
 /* ---------------------------------------------------------------- buttons */
+/* icons keep their size when a label is long (they shrank to a dot) */
+button svg {
+  flex: none;
+}
 .btn {
   height: 48px;
   padding: 0 16px;
@@ -608,6 +612,14 @@ select {
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the editor title is editable in place; it sizes to the name */
+.header-title {
+  field-sizing: content;
+  min-width: 6ch;
+  max-width: min(42vw, 520px);
+  width: auto;
   text-overflow: ellipsis;
 }
 .save-status {
@@ -1779,6 +1791,17 @@ select {
   pointer-events: none;
   width: min(480px, calc(100% - 24px));
 }
+/* editor: bottom centre of the 3D view, above the selection bar (or the
+   contact-face card while joining), so they never cover the view buttons */
+.toasts.in-stage {
+  position: absolute;
+  top: auto;
+  bottom: 92px;
+  flex-direction: column-reverse;
+}
+.editor.joining .toasts.in-stage {
+  bottom: calc(var(--card-inset, 0px) + 16px);
+}
 .toast {
   background: var(--ink);
   color: #fff;
@@ -1868,6 +1891,12 @@ select {
   }
   .editor.right-open .ov-bottom {
     bottom: calc(var(--sheet-h) + 12px);
+  }
+  .editor.right-open .toasts.in-stage {
+    bottom: calc(var(--sheet-h) + 88px);
+  }
+  .editor.right-open.joining .toasts.in-stage {
+    bottom: calc(var(--sheet-h) + var(--card-inset, 0px) + 16px);
   }
   /* the 3D view ends at the sheet, so the model centres in what's visible */
   .editor.right-open .viewport {

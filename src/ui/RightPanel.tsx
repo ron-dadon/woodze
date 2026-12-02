@@ -44,24 +44,25 @@ import type { MateType } from '../model/mate';
 import { mateTypesFor } from '../model/mate';
 import type { MatePick } from '../store/useStore';
 import { suggestedJointType } from '../model/joints';
+import { displayName, pathLabel } from '../model/names';
 
 /** ± step: 1 mm or ⅛″; with Shift 10 mm or 1″ (a whole inch reads better than 1¼″). */
 const nudge = (units: Units, multiplier = 1) =>
   units === 'in' ? (multiplier > 1 ? 25.4 : 25.4 / 8) : multiplier;
 
+/** "#3 of 4 · " when siblings share this one's name (see model/names.ts), else "". */
+function copyNumber(project: Project, asmId: string, id: string): string {
+  const m = / #(\d+)$/.exec(displayName(project, asmId, id));
+  if (!m) return '';
+  const asm = getAssembly(project, asmId);
+  const inst = asm.children.find((c) => c.id === id)!;
+  const base = inst.name ?? project.definitions[inst.defId]?.name;
+  const total = asm.children.filter((c) => (c.name ?? project.definitions[c.defId]?.name) === base).length;
+  return `#${m[1]} of ${total} · `;
+}
+
 function pathName(project: Project, asmId: string, path: string[]) {
-  const names: string[] = [];
-  let a = asmId;
-  for (const id of path) {
-    const asm = project.definitions[a];
-    if (!asm || asm.kind !== 'assembly') break;
-    const inst = asm.children.find((c) => c.id === id);
-    const def = inst && project.definitions[inst.defId];
-    if (!def) break;
-    names.push(inst?.name ?? def.name);
-    a = def.id;
-  }
-  return names.join(' › ');
+  return pathLabel(project, asmId, path);
 }
 
 // ------------------------------------------------------------------ joints list
@@ -101,7 +102,13 @@ function JointList({ filter }: { filter?: string }) {
             data-testid={clashes ? 'joint-clash' : 'joint-row'}
             // highlight the joint's parts and hardware in the view
             onPointerEnter={(e) => e.pointerType === 'mouse' && set({ hoverJoint: j.id })}
-            onPointerLeave={() => useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
+            // touch / pen: tap a row to show that joint in the view, tap again to stop
+            // (a mouse already shows it on hover)
+            onPointerUp={(e) => {
+              if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return;
+              set({ hoverJoint: useStore.getState().hoverJoint === j.id ? null : j.id });
+            }}
             onFocus={() => set({ hoverJoint: j.id })}
             onBlur={() => useStore.getState().hoverJoint === j.id && set({ hoverJoint: null })}
           >
@@ -220,6 +227,7 @@ function SingleInspector({ id }: { id: string }) {
         <div className="col grow min0">
           <TextInput className="title-input" value={def.name} ariaLabel="Name" onCommit={(v) => commit(renameDefinition(p(), def.id, v))} testId="prop-name" />
           <small className="soft">
+            {copyNumber(project, asmId, id)}
             {def.kind === 'part'
               ? `Part · ${look?.label} · ${def.partType === 'board' ? 'board stock' : 'sheet stock'}`
               : `Component · ${def.children.length} pieces · used ${countUsages(project, def.id)}×`}
@@ -241,7 +249,15 @@ function SingleInspector({ id }: { id: string }) {
               <DimRow label="Thickness" value={def.thickness} units={units} onChange={(v) => commit(updatePartDef(p(), def.id, { thickness: v }))} testId="prop-thickness" />
             </div>
             <p className="hint">
-              Type <code>35 1/2</code>, <code>900mm</code> or <code>36-3/4</code> · ± steps {units === 'in' ? '⅛″' : '1 mm'}, Shift {units === 'in' ? '1″' : '10 mm'}
+              {units === 'in' ? (
+                <>
+                  Type <code>35 1/2</code>, <code>36-3/4</code> or <code>900mm</code> · ±
+                </>
+              ) : (
+                <>
+                  Type <code>900</code>, <code>90cm</code> or <code>35 1/2"</code> · ±
+                </>
+              )} steps {units === 'in' ? '⅛″' : '1 mm'}, Shift {units === 'in' ? '1″' : '10 mm'}
             </p>
             <div className="two-col">
               <label className="field">
@@ -1116,8 +1132,7 @@ function MatePanel() {
   const out = useMemo(() => mateOutcome(project, asmId, mate), [project, asmId, mate]);
   const nameOf = (p?: MatePick) => {
     if (!p) return null;
-    const inst = getAssembly(project, asmId).children.find((c) => c.id === p.target);
-    return inst ? (inst.name ?? project.definitions[inst.defId]?.name ?? 'Part') : 'Part';
+    return displayName(project, asmId, p.target);
   };
   const [m, f] = mate.picks;
   const types = m && f ? mateTypesFor(m.kind, f.kind) : mateTypesFor(mate.pickKind, mate.pickKind);

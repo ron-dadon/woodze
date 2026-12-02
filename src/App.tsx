@@ -25,6 +25,7 @@ function Editor() {
         <Viewport />
         <ViewportOverlays />
         <SidePanel />
+        <Toasts inStage />
       </main>
       <RightPanel />
       <NewPartDialog />
@@ -60,8 +61,14 @@ export default function App() {
   if (!ready) return <div className="loading">Loading Woodze…</div>;
   return (
     <>
-      {screen === 'projects' ? <ProjectsPage /> : <Editor />}
-      <Toasts />
+      {screen === 'projects' ? (
+        <>
+          <ProjectsPage />
+          <Toasts />
+        </>
+      ) : (
+        <Editor />
+      )}
     </>
   );
 }

@@ -803,3 +803,25 @@ app before fixing; this batch covers the build → join loop.
   were hidden, are in a **⋯ More** menu.
 * Join mode, every size: the 3D view ends above the contact-face card (its
   height is measured), so the joint is no longer hidden behind it.
+
+## Session 29c — names, joint tap, smaller review items
+
+* **Numbered names** (`model/names.ts`): siblings sharing a name are shown
+  numbered in their order — "Stool #1 / #2", "Leg 2x2 #3", "Join 2x4 #1 to
+  2x4 #2" — in the Scene list, joints list, contacts, selection bar, join
+  title / chips and mate panel; the inspector says "#3 of 4". Display only:
+  stored names are unchanged, so the cut list still groups identical parts.
+  Numbers follow the current order (deleting #2 renumbers the rest); rename a
+  part for a lasting name.
+* Joints list: tap (touch / pen) a row to highlight that joint in the view,
+  tap again to stop (a mouse already did this on hover).
+* Size hint matches the unit (mm mode no longer suggests `35 1/2`, which
+  would have meant 35.5 mm).
+* Toasts sit at the bottom centre of the 3D view, above the selection bar /
+  contact card / tablet sheet, instead of over the view buttons.
+* Project name is editable in place in the editor header.
+* New parts: the view frames them (they were placed off screen to the right).
+* Context banner hidden while joining (covered the A / B chips; its Done
+  would leave mid-join).
+* Button icons no longer shrink to a dot beside long labels (Printable PDF).
+* Mate kept as is (decision): Touch slides along the face normal only.

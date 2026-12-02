@@ -6,10 +6,11 @@ import { joinFromSelection } from './Workspace';
 import { enterComponent } from '../viewport/interaction';
 import { applyMate, closeMate, startMate } from './mateLogic';
 
-export function Toasts() {
+/** `inStage`: in the editor, above the selection bar, clear of the view buttons. */
+export function Toasts({ inStage = false }: { inStage?: boolean }) {
   const toasts = useStore((s) => s.toasts);
   return (
-    <div className="toasts" aria-live="polite">
+    <div className={`toasts ${inStage ? 'in-stage' : ''}`} aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`}>
           {t.text}

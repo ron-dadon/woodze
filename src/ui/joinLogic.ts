@@ -9,6 +9,7 @@ import { addJoint, jointGroup, translateInstances, updateJoint } from '../model/
 import type { JoinRequest } from '../store/useStore';
 import { recallJoin, recallParams, type JoinMemory } from '../model/joinMemory';
 import { overlappingInstances } from '../model/overlaps';
+import { displayName, pathLabel } from '../model/names';
 
 export interface CandidatePair {
   a: PartRef;
@@ -30,7 +31,7 @@ export function candidatePairs(project: Project, asmId: string, instA: string, i
       if (!score) continue;
       let a: PartRef = { path: x.path };
       let b: PartRef = { path: y.path };
-      let names = [x.def.name, y.def.name];
+      let names = [pathLabel(project, asmId, x.path), pathLabel(project, asmId, y.path)];
       if (shouldSwap(ctx)) {
         [a, b] = [b, a];
         names = [names[1], names[0]];
@@ -93,9 +94,7 @@ export function swapRequest(project: Project, asmId: string, req: JoinRequest, k
 }
 
 export function instanceLabel(project: Project, asmId: string, id: string): string {
-  const inst = getAssembly(project, asmId).children.find((c) => c.id === id);
-  if (!inst) return '?';
-  return inst.name ?? project.definitions[inst.defId]?.name ?? '?';
+  return displayName(project, asmId, id);
 }
 
 export type PairState =

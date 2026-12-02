@@ -35,6 +35,7 @@ import { FILE_EXTENSION, parseProjectFile, serializeProject } from '../model/fil
 import { deleteCloudProject, loadCloudProject, saveCloudProject } from '../persistence/api';
 import { confirmDiscard, flushSave, markCarryWorthy, signedIn } from '../persistence/autosave';
 import { buildExampleProject } from '../model/example';
+import { displayName } from '../model/names';
 
 const st = () => useStore.getState();
 
@@ -53,7 +54,6 @@ function freeSpot(project: Project, asmId: string, size: Vec3): Vec3 {
 export function addPartFromSpec(spec: NewPartSpec, qty = 1) {
   const s = st();
   const asmId = getContextAssemblyId();
-  const wasEmpty = getAssembly(s.project, asmId).children.length === 0;
   let project = s.project;
   const ids: string[] = [];
   for (let i = 0; i < Math.max(1, qty); i++) {
@@ -63,7 +63,8 @@ export function addPartFromSpec(spec: NewPartSpec, qty = 1) {
     ids.push(r.instanceId);
   }
   s.commit(project, ids);
-  if (wasEmpty) s.set({ frameRequest: s.frameRequest + 1 });
+  // it goes to the right of everything, often out of view: frame it with the rest
+  s.set({ frameRequest: s.frameRequest + 1 });
   closeDrawerIfNarrow();
 }
 
@@ -343,7 +344,7 @@ export function contactsOf(project: Project, asmId: string, id: string): Contact
     const joints = asm.joints
       .filter((j) => (j.a.path[0] === id && j.b.path[0] === c.id) || (j.b.path[0] === id && j.a.path[0] === c.id))
       .map((j) => j.type);
-    out.push({ otherId: c.id, name: c.name ?? project.definitions[c.defId]?.name ?? '?', joints, state, overlap: state === 'crossing' || state === 'overlapping' });
+    out.push({ otherId: c.id, name: displayName(project, asmId, c.id), joints, state, overlap: state === 'crossing' || state === 'overlapping' });
   }
   return out;
 }
