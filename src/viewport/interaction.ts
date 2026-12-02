@@ -14,7 +14,8 @@ import type { Box3, Vec3 } from '../model/types';
 interface Env {
   camera: Camera;
   dom: HTMLElement;
-  controls: { enabled: boolean } | null;
+  /** the view's orbit controls (only the bits used here) */
+  controls: { enabled: boolean; enableDamping: boolean; target: Vector3; update(): unknown } | null;
   scene?: Object3D;
 }
 
@@ -89,6 +90,14 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const additive = !!store.makeComponent || e.shiftKey || e.ctrlKey || e.metaKey;
   const before = store.selection;
   const wasSelected = store.selection.includes(target);
+  // Touch: a finger on a part that isn't selected orbits / zooms the view like
+  // empty space does, and a tap selects it. Only a selected part moves with
+  // the finger (otherwise a model filling the screen could never be turned).
+  const touch = e.nativeEvent.pointerType === 'touch';
+  if (touch && !wasSelected) {
+    touchOnUnselected(e, target, additive, before);
+    return;
+  }
   if (!wasSelected) store.select([target], additive ? 'add' : 'replace');
   const selection = useStore.getState().selection;
   const project = store.project;
@@ -147,7 +156,11 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   const pointerId = e.nativeEvent.pointerId;
   let dragging = false;
   let lastDelta: Vec3 = [0, 0, 0];
-  if (controls) controls.enabled = false;
+  // Touch keeps the view controls listening until the part really moves, so a
+  // second finger can still pinch / turn the view; the camera is put back
+  // where it was when the drag starts. Mouse: the controls stop right away.
+  const view = touch && controls ? saveView(camera, controls) : null;
+  if (controls && !touch) controls.enabled = false;
 
   const raycaster = new Raycaster();
   const ndc = new Vector2();
@@ -190,6 +203,7 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
     if (longPressed) return;
     if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_START_PX) return;
     clearTimeout(longTimer);
+    if (!dragging && view) view.restore();
     dragging = true;
     const r = dom.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -329,6 +343,92 @@ export function onPartPointerDown(e: ThreeEvent<PointerEvent>, target: string | 
   window.addEventListener('pointerdown', otherDown, true);
   window.addEventListener('keydown', key);
   window.addEventListener('keyup', key);
+}
+
+type Controls = NonNullable<Env['controls']>;
+
+/**
+ * Camera pose when a finger went down, to undo the little the view turned
+ * before the finger's movement turned out to be a part drag. Restoring also
+ * stops the view controls (and drops their leftover damping).
+ */
+function saveView(camera: Camera, controls: Controls) {
+  const pos = camera.position.clone();
+  const quat = camera.quaternion.clone();
+  const target = controls.target.clone();
+  const zoom = (camera as OrthographicCamera).zoom;
+  return {
+    restore() {
+      const damping = controls.enableDamping;
+      // apply what's left of the damped motion now, so none is left over for later
+      controls.enableDamping = false;
+      controls.update();
+      camera.position.copy(pos);
+      camera.quaternion.copy(quat);
+      controls.target.copy(target);
+      if ((camera as OrthographicCamera).isOrthographicCamera) {
+        (camera as OrthographicCamera).zoom = zoom;
+        (camera as OrthographicCamera).updateProjectionMatrix();
+      }
+      controls.update();
+      controls.enableDamping = damping;
+      controls.enabled = false;
+      camera.updateMatrixWorld();
+    },
+  };
+}
+
+/**
+ * A finger down on a part that isn't selected: the view controls handle any
+ * movement (turn, pinch, pan); lifting the finger without moving selects the
+ * part (a double tap opens it), holding still adds it to the selection.
+ */
+function touchOnUnselected(e: ThreeEvent<PointerEvent>, target: string, additive: boolean, before: string[]) {
+  const startX = e.nativeEvent.clientX;
+  const startY = e.nativeEvent.clientY;
+  const pointerId = e.nativeEvent.pointerId;
+  let longPressed = false;
+  const longTimer = setTimeout(() => {
+    longPressed = true;
+    useStore.getState().select([...before, target]);
+    navigator.vibrate?.(15);
+  }, LONG_PRESS_MS);
+  const move = (ev: PointerEvent) => {
+    // the finger moved: it's turning the view, not tapping
+    if (ev.pointerId === pointerId && Math.hypot(ev.clientX - startX, ev.clientY - startY) >= DRAG_START_PX) cleanup();
+  };
+  const up = (ev: PointerEvent) => {
+    if (ev.pointerId !== pointerId) return;
+    cleanup();
+    if (longPressed) return;
+    const st = useStore.getState();
+    st.select([target], additive ? 'add' : 'replace');
+    const now = performance.now();
+    if (lastTap.id === target && now - lastTap.time < DOUBLE_TAP_MS) {
+      lastTap = { id: '', time: 0 };
+      openOrEnter(target);
+    } else lastTap = { id: target, time: now };
+  };
+  // cancelled, or a second finger: pinch / pan
+  const cancel = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) cleanup();
+  };
+  const otherDown = (ev: PointerEvent) => {
+    if (ev.pointerId !== pointerId) cleanup();
+  };
+  const cleanup = () => {
+    clearTimeout(longTimer);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
+    window.removeEventListener('pointerdown', otherDown, true);
+    activeCleanup = null;
+  };
+  activeCleanup = cleanup;
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
+  window.addEventListener('pointerdown', otherDown, true);
 }
 
 /** World matrix of the current edit context. */
