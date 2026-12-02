@@ -762,3 +762,13 @@ out, editor, Scene / Library / Cut list / Add part / Join, view menu, desktop
 and 375 px, privacy page; keyboard: menus (focus, arrows, Escape returns),
 dialog focus in / out, R on a toolbar button does nothing and on the 3D view
 rotates (undone); a real click on the 3D view focuses it without a ring.
+
+## Session 28 — view picker icons, deploy workflow split
+
+* View picker: cube-face icons (`ViewIcon`) for each view direction and a
+  converging/parallel cube (`ProjectionIcon`) for the perspective toggle,
+  with aria-labels, tooltips and Left/Right arrow keys across the cube net.
+* Deploy moved from a job in `ci.yml` to its own `deploy.yml`
+  (`workflow_run` after CI succeeds on `master`), so pull requests no
+  longer list an always-skipped "Deploy to Cloudflare" check. The required
+  check "Lint, typecheck, test, build" keeps its name.
