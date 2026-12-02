@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Vector3 } from 'three';
-import { buildSceneData, closestPoints, findCutClashes, segmentBoxEntry, type RenderFastener, type RenderLeaf } from './sceneData';
+import { buildSceneData, closestPoints, findCutClashes, findFastenerClashes, segmentBoxEntry, type RenderFastener, type RenderLeaf } from './sceneData';
 import { addJoint, addPart, createProject } from '../model/project';
 import { contextFor, JOINT_SPECS } from '../model/joints';
 import type { Project, Vec3 } from '../model/types';
@@ -23,6 +23,28 @@ function stack(): { p: Project; a: string; b: string; c: string } {
   }
   return { p, a: ids[0], b: ids[1], c: ids[2] };
 }
+
+/** a nail from `start` to `end` (world coordinates), 2.5 mm thick */
+const rod = (key: string, start: Vec3, end: Vec3): RenderFastener =>
+  ({ key, fastener: { kind: 'nail', start, end, diameter: 2.5, length: 50 }, world: new Matrix4(), jointId: key, parts: [] }) as unknown as RenderFastener;
+
+describe('fastener clash shape: flat-ended rods', () => {
+  it('nails meeting head to head on a shared face (two boxes side by side) do not clash', () => {
+    expect(findFastenerClashes([rod('a', [0, 0, 0], [-50, 0, 0]), rod('b', [0, 0, 0], [50, 0, 0])])).toEqual([]);
+    // slightly off line, still only the heads touching
+    expect(findFastenerClashes([rod('a', [0, 0, 0], [-50, 0, 0]), rod('b', [0, 1, 0], [50, 1, 0])])).toEqual([]);
+  });
+  it('a nail driven into another one in line clashes', () => {
+    expect(findFastenerClashes([rod('a', [0, 0, 0], [-50, 0, 0]), rod('b', [-10, 0, 0], [40, 0, 0])])).toHaveLength(1);
+  });
+  it('nails crossing square clash, also at the very tip', () => {
+    expect(findFastenerClashes([rod('a', [0, 0, 0], [50, 0, 0]), rod('b', [25, -20, 0], [25, 20, 0])])).toHaveLength(1);
+    expect(findFastenerClashes([rod('a', [0, 0, 0], [50, 0, 0]), rod('b', [50.5, -20, 0], [50.5, 20, 0])])).toHaveLength(1);
+  });
+  it('a nail passing clear of the other one tip does not clash', () => {
+    expect(findFastenerClashes([rod('a', [0, 0, 0], [50, 0, 0]), rod('b', [53, -20, 0], [53, 20, 0])])).toEqual([]);
+  });
+});
 
 describe('fastener clashes', () => {
   it('closest points of two crossing segments', () => {

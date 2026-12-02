@@ -366,7 +366,12 @@ the whole project): every screw / nail / dowel is a rod — its axis segment
 plus its radius, in world coordinates. Two hit when their axes pass closer
 than the sum of the radii (closest points between segments, after a box
 pre-filter; 0.1 mm tolerance). Fasteners of the same joint are checked too
-(e.g. too many in too little space).
+(e.g. too many in too little space). Rods are flat ended, not capsules: each
+must also reach into the other's length (the other rod's span along the axis,
+widened by its radius × the sine of the angle between them). So nail heads
+meeting on a shared face — two copies of a box standing side by side — are
+not a clash, while one nail driven into another in line, or crossing it, is.
+Session 26, after a user report (24 false clashes between two boxes).
 
 Shown: clashing fasteners red and visible through the wood, a red dot where
 each pair meets, a red chip over the view, a warning on each affected joint

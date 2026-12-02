@@ -138,8 +138,9 @@ const CLASH_EPS = 0.1;
 /**
  * Fasteners (screws, nails, dowels) that run into each other — e.g. a new
  * joint's screws driven into the screws of an earlier joint. Each fastener is
- * a rod (its axis segment plus its radius); two hit when their axes pass
- * closer than the sum of the radii. docs/DESIGN.md §6 "Hardware clashes".
+ * a rod (its axis segment plus its radius, flat ended); two hit when their
+ * axes pass closer than the sum of the radii and each reaches into the other's
+ * length (see alongBoth). docs/DESIGN.md §6 "Hardware clashes".
  */
 export function findFastenerClashes(fasteners: RenderFastener[]): FastenerClash[] {
   const rods = fasteners.map((f) => {
@@ -157,12 +158,40 @@ export function findFastenerClashes(fasteners: RenderFastener[]): FastenerClash[
       const b = rods[j];
       if (a.min.x > b.max.x || b.min.x > a.max.x || a.min.y > b.max.y || b.min.y > a.max.y || a.min.z > b.max.z || b.min.z > a.max.z) continue;
       const [pa, pb] = closestPoints(a.s, a.e, b.s, b.e);
-      if (pa.distanceTo(pb) < a.r + b.r - CLASH_EPS) {
+      if (pa.distanceTo(pb) < a.r + b.r - CLASH_EPS && alongBoth(a, b)) {
         const m = pa.add(pb).multiplyScalar(0.5);
         out.push({ kind: 'fastener', a: a.f.key, b: b.f.key, jointA: a.f.jointId, jointB: b.f.jointId, point: [m.x, m.y, m.z] });
       }
     }
   return out;
+}
+
+/**
+ * Rods have flat ends (a cylinder, not a capsule): besides passing close
+ * enough sideways, each must reach into the other's length. Two nails meeting
+ * head to head on a shared face — the outer sides of two boxes standing side
+ * by side — only touch there, they don't hit. Along each rod's axis the other
+ * rod covers its own span, widened by its radius in proportion to how much it
+ * crosses (none when the two are in line, the full radius when square).
+ */
+function alongBoth(a: { s: Vector3; e: Vector3; r: number }, b: { s: Vector3; e: Vector3; r: number }): boolean {
+  const da = a.e.clone().sub(a.s);
+  const db = b.e.clone().sub(b.s);
+  const la = da.length();
+  const lb = db.length();
+  if (la < 1e-9 || lb < 1e-9) return true;
+  da.divideScalar(la);
+  db.divideScalar(lb);
+  const sin = da.clone().cross(db).length();
+  const reaches = (s: Vector3, dir: Vector3, len: number, o: { s: Vector3; e: Vector3; r: number }) => {
+    const u0 = o.s.clone().sub(s).dot(dir);
+    const u1 = o.e.clone().sub(s).dot(dir);
+    const w = o.r * sin;
+    const lo = Math.max(0, Math.min(u0, u1) - w);
+    const hi = Math.min(len, Math.max(u0, u1) + w);
+    return hi - lo > CLASH_EPS;
+  };
+  return reaches(a.s, da, la, b) && reaches(b.s, db, lb, a);
 }
 
 /**
