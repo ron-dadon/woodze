@@ -598,8 +598,53 @@ function ContactStrip() {
     pts.sort((a, b) => a.x - b.x);
     return { len, wid, pts };
   }, [join, project, asmId]);
+  const faceRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
   if (!join || !data) return null;
   const u = project.units;
+  const noun = join.type === 'nails' ? 'nail' : join.type === 'dowels' ? 'dowel' : 'screw';
+  const manual = Array.isArray(join.params.positions) && (join.params.positions as number[]).some((x) => Number.isFinite(x));
+  const setPositions = (positions: number[]) => {
+    const j = useStore.getState().join;
+    if (j) useStore.getState().set({ join: { ...j, params: { ...j.params, positions } } });
+  };
+  // Positions along the joint are what "Manual positions" stores: moving one
+  // fastener writes them all (every row at that spot moves together).
+  const moveFastener = (from: number, to: number): number | null => {
+    const step = u === 'in' ? 25.4 / 16 : 1;
+    const x = Math.min(data.len, Math.max(0, Math.round(to / step) * step));
+    const spots = [...new Set(data.pts.map((p) => Math.round(p.mm * 10) / 10))].sort((a, b) => a - b);
+    const k = spots.findIndex((s) => Math.abs(s - from) < 0.06);
+    const nx = Math.round(x * 10) / 10;
+    // never onto another fastener's spot (they'd merge into one)
+    if (k < 0 || spots.some((s, j) => j !== k && Math.abs(s - nx) < 0.06)) return null;
+    spots[k] = nx;
+    setPositions(spots.sort((a, b) => a - b));
+    return nx;
+  };
+  const startDrag = (e: React.PointerEvent, i: number, mm: number) => {
+    const face = faceRef.current;
+    if (!face) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    setDragging(i);
+    let at = mm;
+    const move = (ev: PointerEvent) => {
+      const r = face.getBoundingClientRect();
+      const to = ((ev.clientX - r.left) / r.width) * data.len;
+      at = moveFastener(at, to) ?? at;
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      setDragging(null);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
   // Distances along the face (u, left → right) and across it (v, bottom → top):
   // edge → first fastener, then the spacing. Written as one line per axis so
   // the labels never collide on a small face.
@@ -610,7 +655,11 @@ function ContactStrip() {
     // one row across a face is simply centred (the inset doesn't apply across)
     if (xs.length === 1 && Math.abs(xs[0] - span / 2) < 0.1) return `centred · ${prettyLength(xs[0], u)} from ${from}`;
     const first = `${prettyLength(xs[0], u)} from ${from}`;
-    return xs.length > 1 ? `${first} · ${prettyLength(xs[1] - xs[0], u)} apart` : first;
+    if (xs.length < 2) return first;
+    // "N apart" only when the spacing is even (after dragging it often isn't: the line below has every spot)
+    const gaps = xs.slice(1).map((x, i) => x - xs[i]);
+    const even = gaps.every((g) => Math.abs(g - gaps[0]) < 0.6);
+    return even ? `${first} · ${prettyLength(gaps[0], u)} apart` : `${first} · uneven spacing`;
   };
   const uText = describe(data.pts.map((p) => p.mm), 'end', data.len);
   const vText = describe(data.pts.map((p) => p.y * data.wid), 'edge', data.wid);
@@ -629,16 +678,42 @@ function ContactStrip() {
         </span>
         {!toScale && <span className="soft small">height not to scale</span>}
         <span className="grow" />
-        <span className="soft small hide-narrow">Set exact spots with “Manual positions”</span>
+        {manual ? (
+          <button className="link-btn small" onClick={() => setPositions([])} data-testid="even-spacing">
+            Back to even spacing
+          </button>
+        ) : (
+          <span className="soft small hide-narrow">Drag a {noun} to move it</span>
+        )}
       </div>
       <div className="cs-body">
         <div className="cs-shape" style={{ width: `min(100% - 220px, calc(var(--cs-max-h) / ${shown}))` }}>
           <div className="cs-labels-u mono">{uText}</div>
           <div className="cs-face-row">
             <div className="cs-labels-v mono">{vText.split(' · ').map((t) => <span key={t}>{t}</span>)}</div>
-            <div className="cs-face" style={{ aspectRatio: `${1 / shown}` }} data-testid="contact-face">
+            <div className="cs-face" style={{ aspectRatio: `${1 / shown}` }} data-testid="contact-face" ref={faceRef}>
               {data.pts.map((p, i) => (
-                <span key={i} className="cs-dot" style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }} />
+                <span
+                  key={i}
+                  className={`cs-dot ${dragging === i ? 'dragging' : ''}`}
+                  style={{ left: `${p.x * 100}%`, top: `${(1 - p.y) * 100}%` }}
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={`${noun} at ${prettyLength(p.mm, u)} from the start`}
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(data.len)}
+                  aria-valuenow={Math.round(p.mm)}
+                  aria-valuetext={prettyLength(p.mm, u)}
+                  onPointerDown={(e) => startDrag(e, i, p.mm)}
+                  onKeyDown={(e) => {
+                    const step = (u === 'in' ? 25.4 / 16 : 1) * (e.shiftKey ? 10 : 1);
+                    const d = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -step : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? step : 0;
+                    if (!d) return;
+                    e.preventDefault();
+                    moveFastener(p.mm, p.mm + d);
+                  }}
+                  data-testid="cs-dot"
+                />
               ))}
             </div>
             <div className="cs-side mono">{prettyLength(data.wid, u)}</div>

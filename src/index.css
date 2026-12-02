@@ -1083,6 +1083,22 @@ select {
   background: var(--ink);
   border: 2px solid #fff;
   transform: translate(-50%, -50%);
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* a finger-sized grab area around the small dot */
+.cs-dot::after {
+  content: '';
+  position: absolute;
+  inset: -15px;
+  border-radius: 50%;
+}
+.cs-dot:hover,
+.cs-dot:focus-visible,
+.cs-dot.dragging {
+  background: var(--act);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--act-tint);
 }
 .cs-labels-v {
   position: absolute;
@@ -1427,6 +1443,18 @@ select {
 }
 .bite.bad {
   color: var(--danger);
+}
+.warn-text {
+  color: #9a5b00;
+}
+/* joinery advice under the methods: a longer note, icon at the top */
+.bite[data-testid='joint-advice'] {
+  align-items: flex-start;
+  margin-top: 10px;
+  line-height: 1.4;
+}
+.bite[data-testid='joint-advice'] svg {
+  margin-top: 1px;
 }
 
 /* ---------------------------------------------------------------- side panel (library / scene) */

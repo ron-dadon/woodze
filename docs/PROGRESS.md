@@ -856,3 +856,17 @@ app before fixing; this batch covers the build → join loop.
 * Thumbnails: not captured while something is selected / joining / mating
   (kept the stored one); leaving for the projects page clears the selection
   first, so the last thumbnail is clean.
+
+## Session 29e — joint advice, drag fasteners
+
+* **Joint advice** (`jointAdvice` in `model/joints.ts`): grain runs along a
+  board's length; warns on screws / nails into end grain, glue-only butt
+  joints on end grain, screws / nails into an MDF edge. Shown under the
+  methods in the Join panel; the methods it applies to say "Weak here".
+  Suggestion follows it: a board's end against a face suggests pocket
+  screws, end to end suggests dowels (was screws). The joint is still allowed.
+* **Drag fasteners** on the contact-face card (mouse, touch, or arrow keys
+  with Shift ×10; snaps to 1 mm / 1/16″). Writes "Manual positions" (all rows
+  at that spot move together; can't land on another fastener). "Back to even
+  spacing" clears it. The card says "uneven spacing" instead of a misleading
+  "N apart" when the gaps differ.

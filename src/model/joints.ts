@@ -761,9 +761,63 @@ export function applicableJoints(ctx: JointContext): { type: JointType; reason: 
 
 export function suggestedJointType(ctx: JointContext): JointType {
   if (!ctx.contact && ctx.overlap && !halflap.applicable(ctx)) return 'halflap';
-  // first applicable of: screws (simplest), dowels (edge-to-edge, ends), pocket screws, glue
-  for (const t of ['screws', 'dowels', 'pocket', 'butt'] as const) if (!JOINT_SPECS[t].applicable(ctx)) return t;
+  // first applicable of: screws (simplest), dowels (edge-to-edge, ends), pocket screws, glue —
+  // but not screws that would go into end grain: pocket screws or dowels hold better there
+  // (end to end, both faces end grain: dowels; a board's end against a face / edge: pocket screws)
+  const endToEnd = intoEndGrain(ctx) && ctx.defA.partType === 'board' && ctx.contact?.axis === GRAIN;
+  const order = endToEnd
+    ? (['dowels', 'pocket', 'screws', 'butt'] as const)
+    : intoEndGrain(ctx)
+      ? (['pocket', 'dowels', 'screws', 'butt'] as const)
+      : (['screws', 'dowels', 'pocket', 'butt'] as const);
+  for (const t of order) if (!JOINT_SPECS[t].applicable(ctx)) return t;
   return 'screws';
+}
+
+// ---------------------------------------------------------------- joinery advice
+
+/** Local axis 0 is a board's length: the grain runs along it. */
+const GRAIN = 0;
+const THICKNESS = 1;
+
+/** Fasteners driven through A along the contact normal would enter B's end grain. */
+function intoEndGrain(ctx: JointContext): boolean {
+  return !!ctx.contact && ctx.defB.partType === 'board' && bAxisAlong(ctx, ctx.contact.axis) === GRAIN;
+}
+
+/** A glued face that is end grain, on either part. */
+function endGrainFace(ctx: JointContext): 'A' | 'B' | null {
+  if (!ctx.contact) return null;
+  if (intoEndGrain(ctx)) return 'B';
+  if (ctx.defA.partType === 'board' && ctx.contact.axis === GRAIN) return 'A';
+  return null;
+}
+
+/**
+ * Plain-language warnings about weak joinery choices — the joint still works,
+ * it's just not the strong way to do it. Shown in the Join panel and as
+ * "Weak here" on the method.
+ */
+export function jointAdvice(ctx: JointContext, type: JointType): string[] {
+  if (!ctx.contact) return [];
+  const out: string[] = [];
+  const bName = ctx.defB.name;
+  if (type === 'screws' && intoEndGrain(ctx))
+    out.push(
+      `The screws go into the end grain of ${bName}, where they hold only about half as well. Fine for light loads; for a strong joint use pocket screws, dowels or a mortise & tenon.`,
+    );
+  if (type === 'nails' && intoEndGrain(ctx))
+    out.push(`Nails in end grain pull out easily. Add glue, or use dowels or pocket screws for a joint that takes load.`);
+  if ((type === 'screws' || type === 'nails') && ctx.defB.material === 'mdf' && ctx.defB.partType === 'panel' && bAxisAlong(ctx, ctx.contact.axis) !== THICKNESS)
+    out.push(`Screwing into the edge of MDF tends to split it and holds poorly. Drill pilot holes and use coarse-thread screws, or use dowels.`);
+  if (type === 'butt') {
+    const end = endGrainFace(ctx);
+    if (end)
+      out.push(
+        `Glue alone hardly holds on end grain (${end === 'A' ? ctx.defA.name : bName}'s end). Add dowels, screws or pocket screws — or use a mortise & tenon.`,
+      );
+  }
+  return out;
 }
 
 /** One-line hint shown under each method in the Join panel. */

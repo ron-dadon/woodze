@@ -27,7 +27,9 @@ Backend design: [docs/BACKEND.md](docs/BACKEND.md).
 * **Join** — select two touching pieces → Join. Only joints that make sense for
   the contact are offered: screws, nails, pocket screws, dowels, butt + glue,
   dado, groove, rabbet, mortise & tenon, half lap. Each has editable parameters
-  with sensible defaults, and a live preview. Housed joints really cut the wood
+  with sensible defaults, and a live preview; drag screws / nails / dowels
+  on the contact-face card to place them. Weak choices (screws or glue into end
+  grain, screws into an MDF edge) are flagged with what to use instead. Housed joints really cut the wood
   (CSG); X-ray mode shows fasteners and hidden tenons.
 * **Components** — turn a selection into a reusable component. Copies share
   the definition: double-tap one to edit it and every copy updates. Components

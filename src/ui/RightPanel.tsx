@@ -7,7 +7,7 @@ import { useStore, useContextAssemblyId } from '../store/useStore';
 import { getAssembly } from '../model/geometry';
 import { MATERIALS } from '../model/presets';
 import { countUsages, eulerDegFromQuat, jointGroup, renameDefinition, renameProject, translateInstances, updatePartDef } from '../model/project';
-import { evaluateJoint, fastenerBite, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
+import { evaluateJoint, fastenerBite, jointAdvice, spacingNotes, JOINT_HINTS, JOINT_SPECS, planeAxes, type JointContext, type ParamField } from '../model/joints';
 import { parseLength, prettyLength } from '../model/units';
 import { computeCutList } from '../model/cutlist';
 import type { AssemblyDef, Joint, JointParams, JointType, Project, Units, Vec3 } from '../model/types';
@@ -944,10 +944,22 @@ function JoinPanel() {
                 data-testid={`jt-${o.type}`}
               >
                 <span className="strong">{JOINT_SPECS[o.type].label}</span>
-                <span className={o.type === suggested ? 'act-text strong tiny' : 'soft tiny'}>{o.type === suggested ? 'Suggested' : JOINT_HINTS[o.type]}</span>
+                {o.type === suggested ? (
+                  <span className="act-text strong tiny">Suggested</span>
+                ) : jointAdvice(ctx, o.type).length ? (
+                  <span className="warn-text strong tiny">Weak here</span>
+                ) : (
+                  <span className="soft tiny">{JOINT_HINTS[o.type]}</span>
+                )}
               </button>
             ))}
           </div>
+          {jointAdvice(ctx, join.type).map((t) => (
+            <div key={t} className="bite warn" data-testid="joint-advice">
+              <Icon name="warn" size={16} stroke={2.2} />
+              <span>{t}</span>
+            </div>
+          ))}
           {unavailable.length > 0 && (
             <div className="not-possible">
               <span className="strong ink">Not possible for this contact</span>
