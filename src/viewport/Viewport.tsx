@@ -12,10 +12,10 @@ import { clearMateHover, getInteractionEnv, LONG_PRESS_MS, onPartPointerDown, pa
 import { MATERIALS } from '../model/presets';
 import { applyJoinRequest } from '../ui/joinLogic';
 import { mateOutcome } from '../ui/mateLogic';
-import { jointGroup, rotateInstancesAbout } from '../model/project';
+import { jointGroup, linkedJoints, rotateInstancesAbout } from '../model/project';
 import { marqueeMode, normRect, pickInRect, projectLeaves } from './marquee';
 import type { MatePick } from '../store/useStore';
-import type { Vec3 } from '../model/types';
+import type { PartRef, Vec3 } from '../model/types';
 import { getAssembly, resolveContext } from '../model/geometry';
 import type { SnapGuide } from '../model/snapping';
 import type { Box3 } from '../model/types';
@@ -458,12 +458,18 @@ function Scene() {
     [renderProject],
   );
   // joint hovered in the joints list (not while joining / mating)
-  const hoverJoint = useMemo(() => {
-    if (!hoverJointId || join || mate) return null;
-    return getAssembly(project, resolveContext(project, contextPath).assemblyId).joints.find((j) => j.id === hoverJointId) ?? null;
+  // (with the joints made together with it)
+  const hoverJoints = useMemo(() => {
+    if (!hoverJointId || join || mate) return [];
+    return linkedJoints(getAssembly(project, resolveContext(project, contextPath).assemblyId), hoverJointId);
   }, [hoverJointId, join, mate, project, contextPath]);
-  const aKey = join ? [...contextPath, ...join.a.path].join('/') : hoverJoint ? [...contextPath, ...hoverJoint.a.path].join('/') : null;
-  const bKey = join ? [...contextPath, ...join.b.path].join('/') : hoverJoint ? [...contextPath, ...hoverJoint.b.path].join('/') : null;
+  const hoverJoint = hoverJoints.length > 0;
+  const hoverIds = new Set(hoverJoints.map((j) => j.id));
+  // parts of the join being set up (every pair) or of the hovered joint
+  const pairs: { a: PartRef; b: PartRef }[] = join ? [join, ...(join.also ?? [])] : hoverJoints;
+  const keyOf = (r: PartRef) => [...contextPath, ...r.path].join('/');
+  const aKeys = new Set(pairs.map((p) => keyOf(p.a)));
+  const bKeys = new Set(pairs.map((p) => keyOf(p.b)));
 
   return (
     <>
@@ -496,9 +502,9 @@ function Scene() {
               : leaf.target !== null && leaf.target === hover
                 ? 'hover'
                 : 'idle'
-          : leaf.key === aKey
+          : aKeys.has(leaf.key)
             ? 'a'
-            : leaf.key === bKey
+            : bKeys.has(leaf.key)
               ? 'b'
               : !join && leaf.target !== null && selSet.has(leaf.target)
                 ? 'selected'
@@ -508,11 +514,11 @@ function Scene() {
                   ? 'hover'
                   : 'idle';
         // while a joint is hovered in the list, see through everything else
-        const seeThrough = xray || (!!hoverJoint && leaf.key !== aKey && leaf.key !== bKey);
+        const seeThrough = xray || (hoverJoint && !aKeys.has(leaf.key) && !bKeys.has(leaf.key));
         return <PartMesh key={leaf.key} leaf={leaf} emphasis={emphasis} dimmed={!inContext} xray={seeThrough} onHover={setHover} faintTint={!!mate} overlapping={!drag && overlapKeys.has(leaf.key)} />;
       })}
       {data.fasteners.map((f) => (
-        <FastenerMesh key={f.key} f={f} focus={!!hoverJoint && f.jointId === hoverJoint.id && f.key.startsWith(`${ctxPrefix}:`)} />
+        <FastenerMesh key={f.key} f={f} focus={hoverIds.has(f.jointId) && f.key.startsWith(`${ctxPrefix}:`)} />
       ))}
       {data.clashes.map((c, i) => (
         // where two fasteners meet (world coordinates)

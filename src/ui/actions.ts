@@ -18,7 +18,7 @@ import {
   explodeInstance,
   insertComponent,
   makeComponent,
-  removeJoint,
+  removeLinkedJoints,
   rotateInstances,
   snapInstancesToFloor,
   jointGroup,
@@ -27,7 +27,7 @@ import {
 } from '../model/project';
 import { flattenLeaves, getAssembly, leafAABB, unionBoxes } from '../model/geometry';
 import type { Project, Vec3 } from '../model/types';
-import { applyJoinRequest, newJoinRequest, pairStatus, requestContext, type PairState } from './joinLogic';
+import { applyJoinRequest, editJoinRequest, newJoinRequest, pairStatus, planJoin, requestContext, type PairState } from './joinLogic';
 import { rememberJoin } from '../model/joinMemory';
 import { JOINT_SPECS } from '../model/joints';
 import { buildSceneData } from '../viewport/sceneData';
@@ -162,6 +162,10 @@ export function commitJoin() {
   if (!s.join) return;
   const asmId = getContextAssemblyId();
   const editing = !!s.join.jointId;
+  const plan = planJoin(s.project, asmId, s.join);
+  const made = plan.filter((x) => !x.skip).length;
+  const skipped = plan.length - made;
+  const done = `${editing ? 'Joint updated' : 'Joined'}${made > 1 ? ` · ${made} pairs` : ''}${skipped ? ` (${skipped} skipped: ${JOINT_SPECS[s.join.type].label.toLowerCase()} not possible there)` : ''}`;
   const before = buildSceneData(s.project, s.contextPath, null).fasteners.filter((f) => f.clash).length;
   const next = applyJoinRequest(s.project, asmId, s.join);
   const after = buildSceneData(next, s.contextPath, null).fasteners.filter((f) => f.clash).length;
@@ -170,13 +174,14 @@ export function commitJoin() {
   const joinMemory = ctx ? rememberJoin(s.joinMemory, s.join.type, s.join.params, JOINT_SPECS[s.join.type].defaults(ctx)) : s.joinMemory;
   s.commit(next);
   s.set({ join: null, joinMemory });
-  if (after > before) s.toast(`${editing ? 'Joint updated' : 'Joined'} — but its hardware hits other fasteners (shown in red).`, 'error');
-  else s.toast(editing ? 'Joint updated.' : 'Joined.');
+  if (after > before) s.toast(`${done} — but its hardware hits other fasteners (shown in red).`, 'error');
+  else s.toast(`${done}.`);
 }
 
+/** Delete a joint together with the joints made with it in the same join. */
 export function deleteJoint(jointId: string) {
   const s = st();
-  s.commit(removeJoint(s.project, getContextAssemblyId(), jointId));
+  s.commit(removeLinkedJoints(s.project, getContextAssemblyId(), jointId));
 }
 
 /**
@@ -382,9 +387,8 @@ export function joinTarget(contacts: ContactInfo[]): ContactInfo | undefined {
 /** Open an existing joint (at the current level) in the join panel. */
 export function editJoint(jointId: string) {
   const s = st();
-  const j = getAssembly(s.project, getContextAssemblyId()).joints.find((x) => x.id === jointId);
-  if (!j) return;
-  s.set({ join: { jointId: j.id, instA: j.a.path[0], instB: j.b.path[0], a: j.a, b: j.b, type: j.type, params: j.params }, rightOpen: true });
+  const join = editJoinRequest(s.project, getContextAssemblyId(), jointId);
+  if (join) s.set({ join, rightOpen: true });
 }
 
 export function joinWith(otherId: string) {

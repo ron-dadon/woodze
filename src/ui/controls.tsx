@@ -223,9 +223,23 @@ export function Segmented<T extends string | number>({
   );
 }
 
-export function Toggle({ on, onChange, title, sub }: { on: boolean; onChange: (v: boolean) => void; title: string; sub?: string }) {
+export function Toggle({
+  on,
+  onChange,
+  title,
+  sub,
+  disabled,
+  testId,
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  title: string;
+  sub?: string;
+  disabled?: boolean;
+  testId?: string;
+}) {
   return (
-    <button type="button" className="toggle-row" aria-pressed={on} onClick={() => onChange(!on)}>
+    <button type="button" className="toggle-row" aria-pressed={on} disabled={disabled} onClick={() => onChange(!on)} data-testid={testId}>
       <span className={`switch ${on ? 'on' : ''}`} aria-hidden="true">
         <span />
       </span>
