@@ -29,8 +29,8 @@ function cabinet(asComponent = true): { p: Project; box: string; back: string; p
   return { p: m.project, box: m.instanceId, back, parts: ids };
 }
 
-const nails = (p: Project, req: JoinRequest): JoinRequest => {
-  const ctx = contextFor(p, p.rootId, req.a, req.b)!;
+const nails = (p: Project, req: JoinRequest, asmId = p.rootId): JoinRequest => {
+  const ctx = contextFor(p, asmId, req.a, req.b)!;
   return { ...req, type: 'nails', params: JOINT_SPECS.nails.defaults(ctx) };
 };
 const joints = (p: Project) => getAssembly(p, p.rootId).joints;
@@ -155,5 +155,36 @@ describe('joining to every touching part when the box is loose parts', () => {
     const r = applyJoinRequest(q, q.rootId, nails(q, newJoinRequest(q, q.rootId, back, box)!));
     expect(joints(r)).toHaveLength(4);
     expect(pairStatus(r, r.rootId, back, box).state).toBe('joined');
+  });
+});
+
+describe('two copies of a nailed box side by side', () => {
+  it('their nail heads meet on the shared outer faces without clashing', async () => {
+    const { buildSceneData } = await import('../viewport/sceneData');
+    // full-height sides, top / shelf / bottom between them (like the user's cabinet)
+    let p = createProject();
+    const add = (spec: NewPartSpec, pos: [number, number, number], rot?: ReturnType<typeof quatFromAxes>) => {
+      const r = addPart(p, p.rootId, spec, pos, rot);
+      p = r.project;
+      return r.instanceId;
+    };
+    const upright = quatFromAxes([0, 1, 0], [1, 0, 0]);
+    const sides = [add(panel('Left side', 700, 500), [-291, 350, 0], upright), add(panel('Right side', 700, 500), [291, 350, 0], upright)];
+    const ids = [...sides, add(panel('Bottom', 564, 500), [0, 9, 0]), add(panel('Shelf', 564, 500), [0, 350, 0]), add(panel('Top', 564, 500), [0, 691, 0])];
+    const m = makeComponent(p, p.rootId, ids, 'Box');
+    let q = m.project;
+    const defId = getAssembly(q, q.rootId).children.find((c) => c.id === m.instanceId)!.defId;
+    // nailed through each side into the ends of the top, shelf and bottom
+    for (const side of sides) q = applyJoinRequest(q, defId, nails(q, newJoinRequestAround(q, defId, side)!, defId));
+    expect(getAssembly(q, defId).joints).toHaveLength(6);
+    // a second box right against the first one's right side
+    const d = duplicateInstances(q, q.rootId, [m.instanceId], [600, 0, 0]).project;
+    const scene = buildSceneData(d, [], null);
+    // the nails run sideways, heads on the outer faces of the sides
+    const { Vector3 } = await import('three');
+    const f = scene.fasteners[0];
+    const dir = new Vector3(...f.fastener.end).applyMatrix4(f.world).sub(new Vector3(...f.fastener.start).applyMatrix4(f.world));
+    expect(Math.abs(dir.x)).toBeGreaterThan(10);
+    expect(scene.clashes).toEqual([]);
   });
 });
